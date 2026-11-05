@@ -10,6 +10,8 @@ M2 melanjutkan sistem M1 dengan satu perubahan besar pada jalur tulis, yaitu sem
 
 ![Arsitektur sistem BNPB M2](docs/laporan-m2/assets/figures/01-arsitektur.svg)
 
+Garis penuh berarti data berjalan searah panah, dan dua kepala panah berarti data berjalan dua arah. Garis putus-putus berarti permintaan ke pihak yang dipanggil, dan jawabannya kembali lewat jalur yang sama.
+
 Setiap service berjalan sebagai pod terpisah dan mengakses penyimpanan miliknya sendiri. Kepemilikan penyimpanan ditegakkan NetworkPolicy, jadi komponen lain secara teknis tidak bisa terhubung ke storage milik service lain.
 
 Sistem memisahkan empat alur agar kegagalan di satu sisi tidak langsung menghambat sisi lain.
