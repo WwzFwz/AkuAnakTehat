@@ -276,7 +276,7 @@ services:
     ports: ['127.0.0.1:8080:8080']
     volumes:
       - ./env/keys/jwt-public.pem:/run/keys/jwt-public.pem:ro
-    networks: [edge_net]
+    networks: [edge_net, bus_net]
     # Liveness only: Aggregator readiness belongs to the next milestone step.
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/health']

@@ -84,8 +84,23 @@ func parseFieldReport(message Message) (FieldReport, error) {
 	if err := json.Compact(&compact, message.Payload); err != nil {
 		return FieldReport{}, fmt.Errorf("%w: body tidak sesuai kontrak", ErrInvalidReport)
 	}
+	content, err := reportContent(message.Payload)
+	if err != nil {
+		return FieldReport{}, fmt.Errorf("%w: body tidak sesuai kontrak", ErrInvalidReport)
+	}
 	return FieldReport{ReportID: body.ReportID, ClientID: body.ClientID, ReceivedAt: body.ReceivedAt.UTC(),
-		CorrelationID: message.CorrelationID, Payload: compact.Bytes(), ContentSHA256: digest(compact.Bytes())}, nil
+		CorrelationID: message.CorrelationID, Payload: compact.Bytes(), ContentSHA256: digest(content)}, nil
+}
+
+// reportContent is what the client sent, without received_at: a resend of the same
+// report arrives later but is still the same report, not a conflict.
+func reportContent(payload []byte) ([]byte, error) {
+	fields := map[string]json.RawMessage{}
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		return nil, err
+	}
+	delete(fields, "received_at")
+	return json.Marshal(fields)
 }
 
 func (b fieldReportBody) problem() string {

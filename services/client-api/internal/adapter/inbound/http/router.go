@@ -14,12 +14,30 @@ import (
 	"time"
 )
 
+// knownTypes are the hazard types of docs/api/hazard-event.md.
+var knownTypes = map[string]bool{"SEISMIC": true, "VOLCANIC": true, "WILDFIRE": true, "COASTAL": true}
+
 func write(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// Extras are the M2 routes; each is optional so M1 tests keep building the router alone.
+type Extras struct {
+	Reports application.ReportPublisher
+	Ops     OpsForwarder
+}
+
 func New(app application.Service, verifier authn.Verifier, limits *middleware.Limits, pageDefault, pageMax int) http.Handler {
+	return NewWithExtras(app, verifier, limits, Paging{Default: pageDefault, Max: pageMax}, Extras{})
+}
+
+// Paging bounds list requests.
+type Paging struct{ Default, Max int }
+
+func NewWithExtras(app application.Service, verifier authn.Verifier, limits *middleware.Limits, paging Paging, extras Extras) http.Handler {
+	pageDefault, pageMax := paging.Default, paging.Max
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
@@ -29,26 +47,10 @@ func New(app application.Service, verifier authn.Verifier, limits *middleware.Li
 		}
 		write(w, 200, map[string]string{"status": "ready"})
 	})
+	access := gate{verifier: verifier, limits: limits}
 	handler := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		header := strings.Fields(r.Header.Get("Authorization"))
-		if len(header) != 2 || !strings.EqualFold(header[0], "Bearer") {
-			write(w, 401, map[string]string{"error": "invalid_token"})
-			return
-		}
-		claims, err := verifier.Verify(header[1])
-		if err != nil {
-			write(w, 401, map[string]string{"error": "invalid_token"})
-			return
-		}
-		release, ok := limits.Enter(claims.Subject)
-		if ok != middleware.Allowed {
-			w.Header().Set("Retry-After", "1")
-			code := "rate_limited"
-			if ok == middleware.ConcurrencyLimited {
-				code = "upstream_overloaded"
-			}
-			write(w, http.StatusTooManyRequests, map[string]string{"error": code})
+		claims, release, ok := access.enter(w, r)
+		if !ok {
 			return
 		}
 		defer release()
@@ -111,7 +113,7 @@ func New(app application.Service, verifier authn.Verifier, limits *middleware.Li
 			if routeType != "" {
 				q.Set("type", routeType)
 			}
-			if typ := q.Get("type"); typ != "" && typ != "SEISMIC" && typ != "VOLCANIC" {
+			if typ := q.Get("type"); typ != "" && !knownTypes[typ] {
 				write(w, 400, map[string]string{"error": "invalid_type"})
 				return
 			}
@@ -174,6 +176,17 @@ func New(app application.Service, verifier authn.Verifier, limits *middleware.Li
 	}
 	mux.HandleFunc("GET /v1/hazards", handler)
 	mux.HandleFunc("GET /v1/hazards/{rest...}", handler)
+	if extras.Reports != nil {
+		reports := fieldReports{gate: access, publisher: extras.Reports}
+		mux.HandleFunc("POST /field-reports", reports.serve)
+		mux.HandleFunc("POST /v1/field-reports", reports.serve)
+	}
+	if extras.Ops != nil {
+		ops := opsRoutes{gate: access, upstream: extras.Ops}
+		mux.HandleFunc("GET /v1/ops/unprocessed", ops.list)
+		mux.HandleFunc("GET /v1/ops/unprocessed/{id}/payload", ops.payload)
+		mux.HandleFunc("POST /v1/ops/unprocessed/reprocess", ops.reprocess)
+	}
 	return mux
 }
 func respondError(w http.ResponseWriter, err error) {

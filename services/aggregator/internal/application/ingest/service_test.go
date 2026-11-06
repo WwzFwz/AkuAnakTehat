@@ -222,3 +222,20 @@ func TestTruncatedPollResponseIsParkedAsOversized(t *testing.T) {
 		t.Fatalf("err %v row %+v", err, row)
 	}
 }
+
+func TestResentFieldReportIsDuplicateNotConflict(t *testing.T) {
+	store := newMemStore()
+	service := newService(store)
+	id := "0199b1c2-8f00-7000-8000-00000000f002"
+	body := `{"report_id":"` + id + `","observed_at":"2026-11-14T00:10:00Z","category":"damage","area_name":"Palu","latitude":-0.89,"longitude":119.87,"description":"Jembatan retak","client_id":"field-team","received_at":"%s"}`
+	first := Message{ID: id, Kind: KindFieldReport, Source: SourceFieldReport, Payload: []byte(fmt.Sprintf(body, "2026-11-14T00:10:02Z"))}
+	second := Message{ID: id, Kind: KindFieldReport, Source: SourceFieldReport, Payload: []byte(fmt.Sprintf(body, "2026-11-14T00:10:09Z"))}
+	_, _ = service.Handle(context.Background(), first)
+
+	report, _ := parseFieldReport(second)
+	outcome, err := store.SaveFieldReport(context.Background(), report)
+
+	if err != nil || outcome != ReportDuplicate {
+		t.Fatalf("err %v outcome %s", err, outcome)
+	}
+}

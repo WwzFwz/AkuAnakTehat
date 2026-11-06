@@ -5,6 +5,7 @@ import (
 	"errors"
 	httpapi "example.com/akuanaktehat/client-api/internal/adapter/inbound/http"
 	"example.com/akuanaktehat/client-api/internal/adapter/outbound/aggregator"
+	"example.com/akuanaktehat/client-api/internal/adapter/outbound/kafka"
 	"example.com/akuanaktehat/client-api/internal/application"
 	"example.com/akuanaktehat/client-api/internal/authn"
 	"example.com/akuanaktehat/client-api/internal/config"
@@ -31,9 +32,18 @@ func main() {
 	}
 	upstream := aggregator.New(c.AggregatorURL, c.InternalKey, c.Timeout)
 	app := application.Service{Upstream: upstream}
-	verifier := authn.Verifier{Key: key, Issuer: c.Issuer, Audience: c.Audience}
-	handler := httpapi.New(app, verifier, middleware.New(c.Rate, c.Burst, c.Concurrent), c.PageDefault, c.PageMax)
-	server := &http.Server{Addr: c.Addr, Handler: observability.Middleware(log, handler), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	verifier := authn.Verifier{Key: key, Issuer: c.Issuer, Audience: c.Audience, Leeway: c.Leeway}
+	reports, err := kafka.NewReportPublisher(c.KafkaBrokers)
+	if err != nil {
+		log.Error("configuration failed", "error", err)
+		os.Exit(1)
+	}
+	defer reports.Close()
+	extras := httpapi.Extras{Reports: reports, Ops: upstream}
+	paging := httpapi.Paging{Default: c.PageDefault, Max: c.PageMax}
+	handler := httpapi.NewWithExtras(app, verifier, middleware.New(c.Rate, c.Burst, c.Concurrent), paging, extras)
+	// WriteTimeout covers the longest route, an operator reprocess of up to 1000 messages.
+	server := &http.Server{Addr: c.Addr, Handler: observability.Middleware(log, handler), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	done := make(chan error, 1)

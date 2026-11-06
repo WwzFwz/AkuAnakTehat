@@ -24,10 +24,15 @@ type Source struct {
 	Status     string `json:"status"`
 	StaleSince string `json:"stale_since,omitempty"`
 }
+
+// Page is one page of hazards. Partial and UnavailableUnits come from the Aggregator
+// unchanged: a page read while a shard is down must say so to the client.
 type Page struct {
-	Data       []map[string]any `json:"data"`
-	NextCursor string           `json:"next_cursor,omitempty"`
-	Sources    []Source         `json:"sources"`
+	Data             []map[string]any `json:"data"`
+	NextCursor       string           `json:"next_cursor,omitempty"`
+	Sources          []Source         `json:"sources"`
+	Partial          bool             `json:"partial"`
+	UnavailableUnits []string         `json:"unavailable_units"`
 }
 type Aggregator interface {
 	List(context.Context, url.Values) (Page, error)
@@ -44,7 +49,11 @@ func (s Service) List(ctx context.Context, scope string, query url.Values, field
 	if err != nil {
 		return Page{}, err
 	}
-	result := Page{NextCursor: p.NextCursor, Sources: p.Sources, Data: make([]map[string]any, 0, len(p.Data))}
+	result := Page{NextCursor: p.NextCursor, Sources: p.Sources, Partial: p.Partial, UnavailableUnits: p.UnavailableUnits,
+		Data: make([]map[string]any, 0, len(p.Data))}
+	if result.UnavailableUnits == nil {
+		result.UnavailableUnits = []string{}
+	}
 	for _, h := range p.Data {
 		result.Data = append(result.Data, projection.Project(h, scope, fields))
 	}

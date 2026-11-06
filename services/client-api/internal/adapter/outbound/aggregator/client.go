@@ -151,3 +151,29 @@ func (c *Client) Get(ctx context.Context, id string) (map[string]any, error) {
 	return h, err
 }
 func (c *Client) Ready(ctx context.Context) error { return c.fetch(ctx, "/ready", nil) }
+
+// maxForwardBytes bounds ops answers, which can carry a stored payload of 15 MiB.
+const maxForwardBytes = 16 << 20
+
+// Forward calls an Aggregator ops route once and returns its answer as it is. Ops
+// calls are not retried: a reprocess must not run twice because of a lost reply.
+func (c *Client) Forward(ctx context.Context, method, pathAndQuery string, body io.Reader) (application.Forwarded, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+pathAndQuery, body)
+	if err != nil {
+		return application.Forwarded{}, application.ErrUnavailable
+	}
+	req.Header.Set("X-Internal-Key", c.Key)
+	req.Header.Set("X-Correlation-ID", observability.ID(ctx))
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Transport: c.HTTP.Transport, CheckRedirect: c.HTTP.CheckRedirect}
+	resp, err := client.Do(req)
+	if err != nil {
+		return application.Forwarded{}, application.ErrUnavailable
+	}
+	defer resp.Body.Close()
+	payload, err := io.ReadAll(io.LimitReader(resp.Body, maxForwardBytes+1))
+	if err != nil || len(payload) > maxForwardBytes {
+		return application.Forwarded{}, application.ErrUnavailable
+	}
+	return application.Forwarded{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Headers: resp.Header, Body: payload}, nil
+}
