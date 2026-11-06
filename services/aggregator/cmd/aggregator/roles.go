@@ -76,6 +76,10 @@ func (app *application) observeIngest(message ingestapp.Message, result ingestap
 			app.metrics.IngestRecords.WithLabelValues(message.Kind, message.Source, outcome).Add(float64(n))
 		}
 	}
+	if len(result.UnknownFields) > 0 {
+		// Fields added by a source are accepted into attributes; the log makes the drift visible.
+		app.logger.Info("schema_drift", "endpoint", message.Endpoint, "fields", result.UnknownFields, "correlation_id", message.CorrelationID)
+	}
 	if result.Stored > 0 && !message.ReceivedAt.IsZero() {
 		app.metrics.IngestLag.WithLabelValues(message.Kind, message.Source).Observe(time.Since(message.ReceivedAt).Seconds())
 	}

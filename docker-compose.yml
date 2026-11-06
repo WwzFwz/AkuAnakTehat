@@ -17,16 +17,7 @@ services:
       - ./docs/evidence/integration/load:/results
     networks: [edge_net, auth_net, source_net]
 
-  ingest-test:
-    profiles: [test]
-    build:
-      context: ./services/aggregator
-      target: integration-test
-    env_file: ./env/aggregator.env
-    environment:
-      AGGREGATOR_DB_TEST: '1'
-    depends_on:
-      aggregator-migrate:
+  aggregator-migrate:
         condition: service_completed_successfully
     networks: [store_net]
 

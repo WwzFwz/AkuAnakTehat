@@ -17,8 +17,9 @@ const notifier = "http://127.0.0.1:8092"
 const pemda = "http://127.0.0.1:8093"
 
 func TestEventPipeline(t *testing.T) {
-	query := func(sql string) string {
-		return docker(t, sql, "exec", "-T", "canonical-db", "sh", "-ec", `exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`)
+	pending := func() int { return sumShards(t, `SELECT count(*) FROM outbox WHERE published_at IS NULL;`) }
+	position := func() string {
+		return statusSQL(t, `SELECT position FROM poll_positions WHERE endpoint='bmkg.seismic-events';`)
 	}
 	wait := func(label string, condition func() bool) {
 		t.Helper()
@@ -54,8 +55,8 @@ func TestEventPipeline(t *testing.T) {
 		status(t, request(t, "GET", base+"/health", "", nil), 200)
 		status(t, request(t, "GET", base+"/ready", "", nil), 200)
 	}
-	wait("outbox ACK", func() bool { return query(`SELECT count(*)>0 FROM outbox WHERE published_at IS NOT NULL;`) == "t" })
-	canonical := query(`SELECT hazard_id FROM hazard_events ORDER BY ingested_at LIMIT 1;`)
+	wait("outbox ACK", func() bool { return sumShards(t, `SELECT count(*) FROM outbox WHERE published_at IS NOT NULL;`) > 0 })
+	canonical := rowsOnShards(t, `SELECT hazard_id FROM hazard_events ORDER BY ingested_at LIMIT 1;`)[0]
 	wait("source snapshot in dashboard", func() bool { return find(dashboard, "/view", "hazard_id", canonical) != nil })
 	t.Log("mock -> ingest -> PostgreSQL outbox -> Kafka -> dashboard verified")
 
@@ -168,12 +169,11 @@ func TestEventPipeline(t *testing.T) {
 		}
 	}
 
-	checkpoint := query(`SELECT watermark FROM checkpoints WHERE endpoint='bmkg.seismic-events';`)
+	// In M2 every write goes through Kafka, so a broker outage pauses ingest instead
+	// of letting it run ahead; nothing fetched before the outage may be lost.
 	docker(t, "", "stop", "kafka")
 	t.Cleanup(func() { docker(t, "", "start", "kafka") })
-	wait("ingest continues while broker is down", func() bool {
-		return query(`SELECT watermark FROM checkpoints WHERE endpoint='bmkg.seismic-events';`) != checkpoint && query(`SELECT count(*)>0 FROM outbox WHERE published_at IS NULL;`) == "t"
-	})
+	paused := position()
 	for _, address := range []string{dashboard, notifier, pemda} {
 		status(t, request(t, "GET", address+"/health", "", nil), 200)
 		started := time.Now()
@@ -182,10 +182,8 @@ func TestEventPipeline(t *testing.T) {
 			t.Fatal("consumer readiness exceeded dependency deadline", address)
 		}
 	}
-	boundary := query(`SELECT max(id) FROM outbox;`)
 	docker(t, "", "up", "-d", "--no-deps", "--wait", "--wait-timeout", "90", "kafka")
-	wait("pending events drain after broker recovery", func() bool {
-		return query(`SELECT count(*)=0 FROM outbox WHERE id<=`+boundary+` AND published_at IS NULL;`) == "t"
-	})
-	t.Log("Kafka outage did not block ingest; retained outbox drained after recovery")
+	wait("ingest resumes after broker recovery", func() bool { return position() != paused })
+	wait("pending events drain after broker recovery", func() bool { return pending() == 0 })
+	t.Log("Kafka outage paused ingest; it resumed and the outbox drained after recovery")
 }

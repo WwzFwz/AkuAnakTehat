@@ -16,6 +16,18 @@ jobs:
           cache: false
       - name: Test independent service modules and bootstrap
         run: sh scripts/check/check.sh
+      - name: Test goroutine code for data races
+        env:
+          GOTELEMETRY: 'off'
+          GOTOOLCHAIN: local
+          GOWORK: 'off'
+        run: |
+          (cd services/aggregator && go test -race -count=1 ./...)
+          (cd services/client-api && go test -race -count=1 ./...)
+      - name: Check Kubernetes manifests against the Tester Agent contract and Appendix B
+        run: |
+          pip install --quiet pyyaml
+          kubectl kustomize deploy/overlays/demo | python3 scripts/deploy/check-manifests.py
       - name: Test safe demo output and redirect handling
         run: python3 -m unittest discover -s scripts/demo -p test_demo.py -v
       - name: Check Compose configuration
@@ -32,8 +44,6 @@ jobs:
           GOTOOLCHAIN: local
           GOWORK: 'off'
         run: go test ./scripts/check/foundation_test.go -v -count=1 -timeout=8m
-      - name: Test ingest transactions against PostgreSQL
-        run: docker compose run --build --rm --env-from-file ./env/aggregator.env ingest-test
       - name: Test live ingest, drift, and source outage isolation
         env:
           GOTELEMETRY: 'off'

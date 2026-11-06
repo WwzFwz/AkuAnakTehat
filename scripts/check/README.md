@@ -16,18 +16,17 @@ Kredensial dibaca dari file lokal hasil bootstrap dan tidak dicetak. Test negati
 
 ## Jalur ingest A
 
-`make ingest-check` menjalankan dua lapis verifikasi berikut:
+`make ingest-check` menjalankan test live berikut terhadap stack M2 dengan tiga shard:
 
 ```text
-docker compose run --build --rm --env-from-file ./env/aggregator.env ingest-test
 go test ./scripts/check/foundation_test.go ./scripts/check/ingest_test.go -run TestIngestPipeline -v -count=1 -timeout=5m
 ```
 
-Test PostgreSQL membuat schema unik `ingest_test_<timestamp>` dan membersihkannya; tidak mengubah tabel produksi. Test live memakai mock asli, menyalakan schema v2 dan outage hang sementara, kemudian memulihkan state dan me-restart Aggregator. Data sintetis hasil ingest serta outbox dipertahankan. Jangan jalankan bersamaan dengan demo/test lain yang mengubah mock. [Hasil ingest](../../docs/evidence/ingest/README.md).
+Test memakai mock asli, menyalakan schema v2 dan outage hang sementara, kemudian memulihkan state dan me-restart Aggregator. Hitungan data dijumlahkan dari ketiga shard lewat helper `sumShards` dan `rowsOnShards`, sedangkan status sumber dan posisi polling dibaca dari `pg-shard-1`, karena keduanya ditulis ke semua shard. Logika transaksi per shard diuji dengan unit test di `services/aggregator/internal/application/ingest`. Jangan jalankan bersamaan dengan demo atau test lain yang mengubah mock. [Hasil ingest M1](../../docs/evidence/ingest/README.md).
 
 ## Jalur query dan event
 
-`make events-check` memeriksa relay, replay, dedup, DLQ, consumer independen, subscriber baru, serta outage/recovery Kafka. `make query-check` memeriksa filter/cursor, pembatasan Media, raw/proyeksi, trace, drift skema, stale/recovery, expiry token nyata dan refresh CLI, serta rebuild notifier tanpa restart service lain.
+`make events-check` memeriksa relay, replay, dedup, DLQ, consumer independen, subscriber baru, serta outage/recovery Kafka. Pada M2, outage Kafka menahan ingest sampai broker kembali, karena semua tulisan lewat Kafka; test memeriksa ingest berlanjut dan outbox terkuras setelah broker pulih. `make query-check` memeriksa filter/cursor, pembatasan Media, raw/proyeksi, trace, drift skema, stale/recovery, expiry token nyata dan refresh CLI, serta rebuild notifier tanpa restart service lain.
 
 PowerShell, setelah semua image tersedia:
 

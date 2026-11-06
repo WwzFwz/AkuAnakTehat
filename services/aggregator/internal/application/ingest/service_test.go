@@ -254,3 +254,14 @@ func TestRefetchedStuckRecordIsStoredOnce(t *testing.T) {
 		t.Fatalf("err %v open %v result %+v", err, store.openRows(), result)
 	}
 }
+
+func TestUnknownFieldsAreReportedOnce(t *testing.T) {
+	body := strings.Replace(seismicBody("E7", 5), `"potential_tsunami":false`, `"potential_tsunami":false,"felt_reports":3`, 1)
+	body = body[:len(body)-1] + "," + strings.Trim(strings.Replace(seismicBody("E8", 5), `"potential_tsunami":false`, `"potential_tsunami":false,"felt_reports":1`, 1), "[]") + "]"
+
+	result, err := newService(newMemStore()).Handle(context.Background(), pollMessage("m1", canonicalize.SeismicEndpoint, body, 1))
+
+	if err != nil || len(result.UnknownFields) != 1 || result.UnknownFields[0] != "felt_reports" {
+		t.Fatalf("err %v unknown %v", err, result.UnknownFields)
+	}
+}

@@ -149,7 +149,7 @@ func TestDynamicSchemaAndStaleAPI(t *testing.T) {
 	// Let this record leave the overlap window so schema-v2 polling does not rewrite it.
 	time.Sleep(15 * time.Second)
 	before := docker(t, "", "ps", "-q", "aggregator", "pvmbg-mock", "client-api")
-	migration := docker(t, `SELECT version FROM schema_migrations;`, "exec", "-T", "canonical-db", "sh", "-ec", `exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`)
+	migration := statusSQL(t, `SELECT version FROM schema_migrations;`)
 	status(t, request(t, "POST", pvmbg+"/admin/schema-version", `{"version":2}`, admin), 200)
 	waitQuery(t, "confidence_level readable through API", func() bool {
 		p := readPage(t, field, "/v1/hazards/volcanic?limit=100&include=raw")
@@ -173,7 +173,7 @@ func TestDynamicSchemaAndStaleAPI(t *testing.T) {
 	if before != docker(t, "", "ps", "-q", "aggregator", "pvmbg-mock", "client-api") {
 		t.Fatal("schema evolution replaced service")
 	}
-	if migration != docker(t, `SELECT version FROM schema_migrations;`, "exec", "-T", "canonical-db", "sh", "-ec", `exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`) {
+	if migration != statusSQL(t, `SELECT version FROM schema_migrations;`) {
 		t.Fatal("schema evolution required migration")
 	}
 	status(t, request(t, "POST", pvmbg+"/admin/outage", `{"enabled":true,"mode":"error"}`, admin), 200)

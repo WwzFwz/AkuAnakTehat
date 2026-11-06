@@ -25,6 +25,7 @@ func (s *Service) handlePollResponse(ctx context.Context, message Message) (Resu
 		if err != nil {
 			return total, err
 		}
+		result.UnknownFields = item.Unknown
 		total.add(result)
 	}
 	return s.finishPoll(ctx, message, partialResult{result: total})

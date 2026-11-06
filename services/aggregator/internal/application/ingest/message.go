@@ -55,6 +55,7 @@ type Truncation struct {
 type Result struct {
 	Stored, Unchanged, Stale, Unprocessed, Held int
 	Unresolved                                  []string
+	UnknownFields                               []string
 }
 
 func (r *Result) add(other Result) {
@@ -64,6 +65,26 @@ func (r *Result) add(other Result) {
 	r.Unprocessed += other.Unprocessed
 	r.Held += other.Held
 	r.Unresolved = append(r.Unresolved, other.Unresolved...)
+	r.UnknownFields = mergeNames(r.UnknownFields, other.UnknownFields)
+}
+
+// mergeNames adds names that are not in list yet, keeping first-seen order.
+func mergeNames(list, names []string) []string {
+	for _, name := range names {
+		if !contains(list, name) {
+			list = append(list, name)
+		}
+	}
+	return list
+}
+
+func contains(list []string, name string) bool {
+	for _, item := range list {
+		if item == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Resolves reports whether the call left no unprocessed row named messageID.

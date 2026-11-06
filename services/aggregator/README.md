@@ -2,62 +2,74 @@
 
 [Peta repository](../../README.md) · [Kontrak integrasi](../../docs/api/README.md)
 
-Aggregator: pemilik Canonical Store, ingest, query internal, dan outbox.
+Aggregator adalah pemilik tiga shard PostgreSQL BNPB. Satu image menjalankan semua peran berikut, dan setiap instance menjalankan semuanya sekaligus.
 
-**Port internal:** 9000. Alur ingest berjalan melalui mock → tolerant reader → canonicalize/korelasi → transaksi PostgreSQL → pending outbox. Relay Kafka sudah aktif; tiga consumer tersedia terpisah. Application query, repository PostgreSQL, dan HTTP API internal sudah tersedia. [Bukti pengujian](../../docs/evidence/ingest/README.md).
+| Peran | Isi |
+| --- | --- |
+| `poll` | Leader per sumber dipilih consumer group `bnpb-poll-leader`. Setiap siklus polling adalah satu transaksi Kafka yang dipagari broker |
+| `ingest` | Membaca `bnpb.ingest.raw.v1`, `bnpb.catalog.raw.v1`, dan `bnpb.field-reports.v1` dengan `read_committed`, lalu menyimpan ke shard pemilik |
+| `query` | API internal: daftar dan detail lintas shard, Audit API, ops, dan analitik |
+| `relay` | Satu relay outbox per shard, dipegang instance yang memiliki advisory lock shard itu |
+| `retry` | Mencoba ulang pesan `retrying` yang jadwalnya sudah tiba |
+
+**Port:** 9000 untuk API internal, `/health`, `/ready`, dan `/metrics`.
 
 ## Komponen
 
 | Folder | Tanggung jawab |
 | --- | --- |
-| [`internal/domain/hazard`](internal/domain/hazard/README.md) | Model HazardEvent dan aturan murni yang dipakai ingest serta query. |
-| [`internal/domain/tsunami`](internal/domain/tsunami/README.md) | Model warning dan aturan korelasi ke gempa, tanpa akses jaringan atau storage. |
-| [`internal/application/canonicalize`](internal/application/canonicalize/README.md) | Pemetaan data sumber ke HazardEvent; pemilik tipe input yang digunakan adapter dan ingest. |
-| [`internal/application/ingest`](internal/application/ingest/README.md) | Orkestrasi pemetaan, korelasi, deteksi perubahan, penulisan atomik, dan kemajuan polling. |
-| [`internal/application/query`](internal/application/query/README.md) | Use case baca Canonical Store melalui API internal, beserta filter, halaman, dan status sumber. |
-| [`internal/adapter/inbound/http`](internal/adapter/inbound/http/README.md) | Transport API internal Aggregator: routing, autentikasi internal, validasi input, dan serialisasi hasil query. |
-| [`internal/adapter/outbound/bmkg`](internal/adapter/outbound/bmkg/README.md) | HTTP client dan tolerant decoder untuk BMKG; tidak berisi aturan pemetaan severity. |
-| [`internal/adapter/outbound/pvmbg`](internal/adapter/outbound/pvmbg/README.md) | HTTP client dan tolerant decoder untuk PVMBG; tidak berisi aturan pemetaan severity. |
-| [`internal/adapter/outbound/sourcehttp`](internal/adapter/outbound/sourcehttp/README.md) | Transport HTTP lokal service, timeout, batas respons, dan penolakan redirect. |
-| [`internal/adapter/outbound/postgres`](internal/adapter/outbound/postgres/README.md) | Implementasi penyimpanan Aggregator, dengan pemisahan kepemilikan file untuk transaksi ingest, query, dan outbox. |
-| [`internal/adapter/outbound/kafka`](internal/adapter/outbound/kafka/README.md) | Producer ke topic event kanonik; tidak mengetahui daftar atau alamat consumer. |
-| [`internal/worker/poller`](internal/worker/poller/README.md) | Penjadwal polling independen per sumber, dengan satu jalur penulisan per sumber. |
-| [`internal/worker/outbox`](internal/worker/outbox/README.md) | Relay polling event tersimpan dan housekeeping baris terkirim; tetap di dalam Aggregator. |
-| [`migrations`](migrations/README.md) | Skema berversi Canonical Store; dimiliki dan dijalankan oleh Aggregator. |
-| [`reference`](reference/README.md) | Referensi statis nama serta koordinat gunung api milik BNPB. |
-| [`cmd/aggregator`](cmd/aggregator/README.md) | Composition root aggregator; tempat merangkai seluruh dependensi runtime. |
-| [`internal/config`](internal/config/README.md) | Konfigurasi runtime ingest, query, dan relay dengan validasi startup. |
-| [`internal/observability`](internal/observability/README.md) | Logging terstruktur, correlation ID, serta liveness/readiness milik service. |
+| `internal/domain/hazard` | HazardEvent, content hash, `hazard_id` UUIDv5, serta nilai sumber, jenis bahaya, dan severity |
+| `internal/domain/tsunami` | Warning tsunami dan peringkat severity |
+| `internal/application/canonicalize` | Pemeriksaan payload, decode per record dengan alasan galat bernama, pemetaan ke HazardEvent, dan adaptasi skema yang dinyatakan |
+| `internal/application/ingest` | Penerapan pesan, penahanan per hazard, pencatatan pesan gagal, dan proses ulang |
+| `internal/application/query` | Daftar lintas unit dan detail, beserta penanda partial |
+| `internal/application/audit` | Audit API sesuai Lampiran A |
+| `internal/application/unprocessed` | Daftar, payload, proses ulang, dan retry pesan gagal |
+| `internal/application/analytics` | Penjumlahan agregat per unit |
+| `internal/adapter/inbound/http` | Rute internal, kredensial per pemanggil, format galat M1 dan Lampiran A, serta metrik dan span per rute |
+| `internal/adapter/inbound/kafka` | Pemilihan leader dan pembaca topik ingest |
+| `internal/adapter/outbound/postgres` | Shard set, routing hash, transaksi per shard, fan-out baca, lease relay, monitor, dan bootstrap akun |
+| `internal/adapter/outbound/kafka` | Publisher polling transaksional, producer outbox, dan producer katalog |
+| `internal/adapter/outbound/sourcehttp` | Klien HTTP sumber, posisi dari header `Date`, dan pemotongan body berukuran besar |
+| `internal/adapter/outbound/kubernetes` | Lokasi pod shard untuk `/internal/audit/location` |
+| `internal/worker/*` | Loop poller, ingest, relay, retrier, dan pemuat katalog |
+| `cmd/aggregator`, `cmd/migrate`, `cmd/catalog-loader` | Perakitan service, Job migrasi, dan Job pemuat katalog |
 
-## Berkas tingkat service
-
-| File | Tanggung jawab |
-| --- | --- |
-| `go.mod` | Satu module mandiri untuk service ini; versi Go dipin ke 1.24.2. |
-| `Dockerfile` | Build dengan konteks folder service sendiri dan runtime minimal non-root. |
-| `.dockerignore` | Mengecualikan secret, artefak lokal, dan berkas yang tidak diperlukan saat build. |
-
-## Batas komponen
-
-- Tidak meng-import business logic atau DTO dari module service lain.
-- Interface kecil didefinisikan oleh package pemakai; concrete adapter dirangkai melalui composition root.
-- Timeout lokal, batas konkurensi yang relevan, health, log terstruktur, dan correlation ID termasuk baseline.
-- Cache, LISTEN/NOTIFY, schema_observations, dan propagasi deadline lewat header adalah tambahan; jangan menjadikannya prasyarat fungsi inti.
-- Service dapat dimulai sebagai proses sendiri; kesiapan dependensi dilaporkan oleh readiness. Jangan mengembalikan sukses palsu untuk fitur yang belum dibuat.
+`internal/architecture_test.go` memastikan domain dan application tidak mengimpor adapter, worker, atau pustaka teknologi.
 
 ## Menjalankan
 
-`docker compose up -d --build --wait aggregator` menjalankan migrasi embedded dan dua worker sumber. Jalankan mock melalui `make up` atau Compose root agar polling berhasil. Tidak ada port host Aggregator; koneksi hanya pada network source/store/edge/bus.
+Compose menjalankan tiga shard tanpa replica:
 
-- `/health`: liveness. `/ready/ingest`: DB dapat diakses.
-- `/ready` memeriksa pool query; `/internal/hazards...` sudah tersedia melalui HTTP internal dengan `X-Internal-Key`.
-- BMKG 2s, PVMBG 5s, jitter maksimum 10%, overlap 10s. HTTP timeout BMKG 1s/PVMBG 4s; transaksi DB 2s. Satu siklus tidak overlap dengan siklus berikutnya.
-- Checkpoint kosong mengambil seluruh histori seed. Berikutnya memakai waktu mulai request sukses dikurangi overlap; mock warning harus menafsirkan since sebagai waktu perubahan dan jam sumber harus selaras.
-- Deployment tahap ini satu instance Aggregator. Tidak ada koordinasi leader polling untuk banyak replica.
-- `source_endpoint_status` menyimpan hasil setiap endpoint; satu endpoint BMKG sukses tidak menutupi kegagalan endpoint lain.
+```bash
+docker compose up -d --build --wait
+```
 
-Repository query membaca model kanonik dari PostgreSQL. Relay membaca snapshot JSON immutable di `outbox.payload`, lalu mengisi `outbox.published_at` hanya setelah ACK broker. Relay berjalan dengan polling 1s, batch 100, pool DB terpisah 2 koneksi, dan housekeeping published >24h. Lihat [bukti event](../../docs/evidence/events/README.md).
+Job `aggregator-migrate` menerapkan migrasi ke ketiga shard sebelum Aggregator mulai. `/ready` hanya gagal saat instance sedang berhenti. Satu shard yang mati tidak membuat instance dianggap tidak sehat. Saat menerima SIGTERM, instance membalas `/ready` dengan 503 selama `SHUTDOWN_DRAIN`, lalu menutup koneksi.
 
-Pengujian: `go test ./...` dan `go vet ./...` dari module ini; `make ingest-check` dari root pada POSIX, atau perintah Compose/Go pada [bukti ingest](../../docs/evidence/ingest/README.md).
+Muat katalog sintetis 30.000 gempa:
 
-Lihat [audit persyaratan](../../docs/requirements-audit.md) untuk hubungan implementasi dengan spesifikasi dan bukti pengujian terbaru.
+```bash
+docker compose --profile tools run --rm --build catalog-loader -count 30000 -seed 42
+```
+
+Katalog asli dimuat dengan `-file <path> -format json|jsonl|csv` dan, untuk CSV, `-columns event_id=id,magnitude=mag,...`.
+
+## Konfigurasi
+
+| Variabel | Bawaan | Arti |
+| --- | --- | --- |
+| `SHARD_COUNT`, `SHARD_<n>_DATABASE_URL`, `SHARD_<n>_REPLICA_URL` | 3 | Primary wajib, replica opsional |
+| `KAFKA_BROKERS` | `kafka:9092` | Daftar broker |
+| `INTERNAL_KEY`, `ANALYTICS_KEY`, `AUDIT_TOKEN` | wajib | Kredensial per pemanggil |
+| `BMKG_URL`, `BMKG_API_KEY`, `PVMBG_URL`, `PVMBG_TOKEN` | wajib | Sumber yang dipoll |
+| `POLL_OVERLAP` | 120s | Jendela tumpang tindih polling, cukup untuk jam mock yang bergeser 45 detik |
+| `LEADER_SESSION_TIMEOUT` | 10s | Batas sebuah leader dianggap hilang |
+| `POLL_RESET_BACKOFF` | 15s | Jeda sebelum membangun ulang producer transaksional yang rusak. Harus lebih besar dari session timeout |
+| `INGEST_RETRY_BUDGET` | 10s | Lama mencoba ulang satu pesan sebelum dialihkan ke `unprocessed` |
+| `UNIT_READ_TIMEOUT`, `REQUEST_TIMEOUT` | 1s, 1500ms | Batas baca per shard dan per permintaan |
+| `SCHEMA_ADAPTATIONS` | kosong | Adaptasi skema yang sudah ditinjau, lihat [ops](../../docs/api/ops.md) |
+| `AGGREGATOR_ROLES` | semua | Peran yang dijalankan instance ini |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | kosong | Endpoint OTLP HTTP. Bila kosong, trace tidak dikirim |
+
+Daftar lengkap ada di `internal/config/config.go`. Nilai yang tidak valid menghentikan proses saat mulai.

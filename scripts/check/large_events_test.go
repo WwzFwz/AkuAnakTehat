@@ -14,7 +14,8 @@ import (
 // isolated PostgreSQL schemas in robustness_integration_test.go.
 func TestLargeEventDeliveryAndPermanentRejection(t *testing.T) {
 	query := func(sql string) string {
-		return docker(t, sql, "exec", "-T", "canonical-db", "sh", "-ec", `exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`)
+		// Fixture rows go straight into one shard; its outbox relay publishes them.
+		return shardSQL(t, shards[0], sql)
 	}
 	suffix := fmt.Sprintf("%012x", time.Now().UnixNano()&0xffffffffffff)
 	ids := []string{"e0000000-0000-4000-8001-" + suffix, "e0000000-0000-4000-8002-" + suffix, "e0000000-0000-4000-8003-" + suffix}
