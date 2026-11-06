@@ -37,6 +37,7 @@ type Tx interface {
 	Hold(ctx context.Context, hazardID, messageID string) error
 	Release(ctx context.Context, hazardID, resolvedID string) error
 	SaveUnprocessed(ctx context.Context, message Unprocessed) error
+	OpenRowFor(ctx context.Context, hazardID, payloadSHA256 string) (string, bool, error)
 }
 
 // StoredHazard is a hazard row plus the stream position of the message that last changed it.

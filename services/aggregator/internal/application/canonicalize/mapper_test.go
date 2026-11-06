@@ -41,7 +41,7 @@ func TestSeverityAndWarningRules(t *testing.T) {
 }
 func TestTolerantReaderAndSemanticHash(t *testing.T) {
 	body := []byte(`[{"report_id":"r","volcano_id":"v","alert_level":"Siaga","eruption_count_24h":2,"ash_column_height_m":100,"reported_at":"2026-09-01T00:00:00.123456789Z","confidence_level":0.95,"future":{"list":[true,null,9007199254740993]}},{"report_id":"broken"},null]`)
-	items, err := Decode(VolcanicEndpoint, body)
+	items, err := Decode(VolcanicEndpoint, body, nil)
 	if err != nil || len(items) != 3 || items[0].Err != nil || items[1].Err == nil || items[2].Err == nil {
 		t.Fatal("record isolation failed")
 	}
@@ -72,7 +72,7 @@ func TestTolerantReaderAndSemanticHash(t *testing.T) {
 	if bytes.Equal(h, changed) {
 		t.Fatal("business changes must change hash")
 	}
-	if _, err = Decode(VolcanicEndpoint, []byte(`{"data":[]}`)); err == nil {
+	if _, err = Decode(VolcanicEndpoint, []byte(`{"data":[]}`), nil); err == nil {
 		t.Fatal("invalid envelope accepted")
 	}
 	if _, err = MapVolcanic(*items[0].Volcanic, nil); err == nil {

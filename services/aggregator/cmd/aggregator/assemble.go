@@ -7,6 +7,7 @@ import (
 	"example.com/akuanaktehat/aggregator/internal/adapter/outbound/postgres"
 	"example.com/akuanaktehat/aggregator/internal/application/analytics"
 	"example.com/akuanaktehat/aggregator/internal/application/audit"
+	"example.com/akuanaktehat/aggregator/internal/application/canonicalize"
 	"example.com/akuanaktehat/aggregator/internal/application/ingest"
 	"example.com/akuanaktehat/aggregator/internal/application/query"
 	"example.com/akuanaktehat/aggregator/internal/application/unprocessed"
@@ -43,8 +44,13 @@ func assemble(cfg config.Config, logger *slog.Logger) (*application, error) {
 		shards.Close()
 		return nil, errors.New("invalid volcano reference")
 	}
+	adaptations, err := canonicalize.ParseAdaptations(cfg.SchemaAdaptations)
+	if err != nil {
+		shards.Close()
+		return nil, err
+	}
 	app := &application{cfg: cfg, logger: logger, metrics: metrics, readiness: &observability.Readiness{}, shards: shards}
-	app.ingest = &ingest.Service{Store: shards, Volcanoes: volcanoes}
+	app.ingest = &ingest.Service{Store: shards, Volcanoes: volcanoes, Adaptations: adaptations}
 	app.unprocessed = unprocessed.Service{Store: &postgres.UnprocessedStore{ShardSet: shards}, Reprocessor: app.ingest}
 	app.api, err = app.internalAPI()
 	if err != nil {

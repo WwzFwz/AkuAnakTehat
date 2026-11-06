@@ -42,6 +42,19 @@ Contoh `detail` untuk perubahan skema adalah `field 'alert_level' berubah dari s
 - Bila kunci elemen yang gagal masih terbaca, pesan berikutnya untuk `source_ref_id` yang sama ikut ditahan dengan status `retrying` dan alasan `held_behind`. Pesan itu dilepas setelah pesan penahannya pulih.
 - Pemrosesan ulang berjalan urut `received_at`, lalu `message_id`. Content hash mencegah versi ganda, dan offset Kafka yang tersimpan per hazard mencegah data lama menimpa data yang lebih baru.
 
+## Menyesuaikan sistem sebelum proses ulang
+
+Perubahan skema yang sudah ditinjau tim dinyatakan di `SCHEMA_ADAPTATIONS` pada ConfigMap Aggregator, lalu Aggregator di-rollout ulang. Aturan dipisahkan titik koma, dan aturan yang tidak dikenal menghentikan proses saat mulai.
+
+| Aturan | Arti |
+| --- | --- |
+| `rename:<endpoint>:<dari>:<ke>` | Field `<dari>` dibaca sebagai `<ke>`, misalnya `rename:pvmbg.volcanic-reports:level:alert_level` |
+| `level_number:<endpoint>:<field>` | Angka 1 sampai 4 di `<field>` dibaca sebagai Normal, Waspada, Siaga, dan Awas |
+
+Setelah rollout selesai, `POST /v1/ops/unprocessed/reprocess` memproses ulang pesan yang tertahan. Perubahan yang belum dinyatakan tetap `parked`, karena sistem tidak menebak arti field baru.
+
+Record yang sama yang diambil ulang di setiap siklus polling hanya disimpan sekali selama masih terbuka, dengan pembanding hazard dan SHA-256 payload.
+
 ## Rute Client API untuk BNPB Internal Ops
 
 Rute berikut dilayani Client API dan diteruskan ke Aggregator dengan kredensial internal. Client API memeriksa scope lebih dulu dan membalas 403 `insufficient_scope` untuk klien lain.

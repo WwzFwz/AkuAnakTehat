@@ -18,9 +18,11 @@ const (
 WHERE hazard_id = $1::uuid AND status = 'retrying' AND reason LIKE 'held_behind:%' AND message_id <> $2
 ORDER BY received_at, message_id LIMIT 1 FOR UPDATE`
 
-	sqlPassHold  = `UPDATE held_keys SET message_id = $2, held_since = now() WHERE hazard_id = $1::uuid`
-	sqlMakeDue   = `UPDATE unprocessed SET next_attempt_at = now() WHERE message_id = $1`
-	sqlDropHold  = `DELETE FROM held_keys WHERE hazard_id = $1::uuid`
+	sqlPassHold   = `UPDATE held_keys SET message_id = $2, held_since = now() WHERE hazard_id = $1::uuid`
+	sqlMakeDue    = `UPDATE unprocessed SET next_attempt_at = now() WHERE message_id = $1`
+	sqlDropHold   = `DELETE FROM held_keys WHERE hazard_id = $1::uuid`
+	sqlOpenRowFor = `SELECT message_id FROM unprocessed WHERE hazard_id = $1::uuid AND payload_sha256 = $2
+  AND status <> 'recovered' ORDER BY received_at LIMIT 1`
 	sqlUnprocAdd = `INSERT INTO unprocessed (message_id, kind, source, endpoint, correlation_id, hazard_id, source_ref_id,
   received_at, reason, status, retryable, payload, payload_size, payload_sha256, payload_truncated, applied_stream,
   applied_offset, next_attempt_at)
@@ -70,6 +72,17 @@ func (t *transaction) Release(ctx context.Context, hazardID, resolvedID string) 
 	}
 	_, err = t.tx.Exec(ctx, sqlMakeDue, next)
 	return err
+}
+
+func (t *transaction) OpenRowFor(ctx context.Context, hazardID, payloadSHA256 string) (string, bool, error) {
+	ctx, cancel := t.bounded(ctx)
+	defer cancel()
+	var messageID string
+	err := t.tx.QueryRow(ctx, sqlOpenRowFor, hazardID, payloadSHA256).Scan(&messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return messageID, err == nil, err
 }
 
 func (t *transaction) SaveUnprocessed(ctx context.Context, row ingest.Unprocessed) error {

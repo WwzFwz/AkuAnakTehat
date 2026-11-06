@@ -70,7 +70,7 @@ func Source(endpoint string) string {
 
 // Decode splits a response into records. A returned error rejects the whole body;
 // problems with single records stay on the Item so the other records still apply.
-func Decode(endpoint string, body []byte) ([]Item, error) {
+func Decode(endpoint string, body []byte, adaptations Adaptations) ([]Item, error) {
 	decodeRecord, ok := recordDecoders[endpoint]
 	if !ok {
 		return nil, ErrUnknownEndpoint
@@ -87,14 +87,14 @@ func Decode(endpoint string, body []byte) ([]Item, error) {
 	}
 	items := make([]Item, len(raws))
 	for i, raw := range raws {
-		items[i] = decodeItem(i, raw, decodeRecord)
+		items[i] = decodeItem(i, raw, recordContext{endpoint, decodeRecord, adaptations})
 	}
 	return items, nil
 }
 
 // DecodeRecord decodes one record of endpoint that arrived on its own, such as a
 // historical catalog row or a single record being reprocessed.
-func DecodeRecord(endpoint string, body []byte) Item {
+func DecodeRecord(endpoint string, body []byte, adaptations Adaptations) Item {
 	decodeRecord, ok := recordDecoders[endpoint]
 	if !ok {
 		return Item{Raw: body, Err: ErrUnknownEndpoint}
@@ -102,7 +102,7 @@ func DecodeRecord(endpoint string, body []byte) Item {
 	if err := CheckReadable(body); err != nil {
 		return Item{Raw: body, Err: err}
 	}
-	return decodeItem(0, body, decodeRecord)
+	return decodeItem(0, body, recordContext{endpoint, decodeRecord, adaptations})
 }
 
 type recordDecoder func(item *Item, fields *fieldReader)
@@ -113,19 +113,27 @@ var recordDecoders = map[string]recordDecoder{
 	VolcanicEndpoint: decodeVolcanic,
 }
 
-func decodeItem(index int, raw json.RawMessage, decodeRecord recordDecoder) Item {
+// recordContext is what decoding one record of an endpoint needs.
+type recordContext struct {
+	endpoint    string
+	decode      recordDecoder
+	adaptations Adaptations
+}
+
+func decodeItem(index int, raw json.RawMessage, record recordContext) Item {
 	item := Item{Index: index, Raw: raw}
 	values := map[string]json.RawMessage{}
 	if json.Unmarshal(raw, &values) != nil || values == nil {
 		item.Err = fmt.Errorf("%w: record harus berupa object", ErrSchemaIncompatible)
 		return item
 	}
+	record.adaptations.apply(record.endpoint, values)
 	if _, err := hazard.ContentHash(hazard.Event{Attributes: values}); err != nil {
 		item.Err = fmt.Errorf("%w: nilai di luar rentang yang dapat disimpan", ErrInvalidValue)
 		return item
 	}
 	fields := &fieldReader{values: values}
-	decodeRecord(&item, fields)
+	record.decode(&item, fields)
 	item.Err = fields.err
 	item.Unknown = sortedKeys(fields.values)
 	return item

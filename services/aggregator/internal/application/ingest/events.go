@@ -91,7 +91,8 @@ func underHold(ctx context.Context, tx Tx, target holdTarget, apply func() (Resu
 		reason := fmt.Errorf("%w: %s", ErrHeldBehind, blocker)
 		row := newUnprocessed(target.change.message, reason, target.ref)
 		row.HazardID = hazardID
-		return Result{Held: 1, Unresolved: []string{row.MessageID}}, tx.SaveUnprocessed(ctx, row)
+		saved, err := saveOnce(ctx, tx, row)
+		return Result{Held: 1, Unresolved: []string{saved}}, err
 	}
 	result, err := apply()
 	if err == nil && held {

@@ -12,8 +12,9 @@ import (
 // A returned error is always transient: the caller retries the same message, and
 // every step is idempotent, so a retry never duplicates data.
 type Service struct {
-	Store     Store
-	Volcanoes map[string]canonicalize.Volcano
+	Store       Store
+	Volcanoes   map[string]canonicalize.Volcano
+	Adaptations canonicalize.Adaptations
 }
 
 // Envelope is the event written to the outbox, as documented in docs/api/hazard-event.md.

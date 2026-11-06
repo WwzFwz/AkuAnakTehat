@@ -208,3 +208,12 @@ func (m *memStore) openRows() []string {
 	sort.Strings(ids)
 	return ids
 }
+
+func (t *memTx) OpenRowFor(_ context.Context, hazardID, sha string) (string, bool, error) {
+	for id, row := range t.state.unprocessed {
+		if row.HazardID == hazardID && row.Truncation.SHA256 == sha && row.Status != StatusRecovered {
+			return id, true, nil
+		}
+	}
+	return "", false, nil
+}

@@ -13,7 +13,7 @@ func (s *Service) HandleCatalog(ctx context.Context, messages []Message) (Result
 	var changes []plannedChange
 	var refs []recordRef
 	for _, message := range messages {
-		item := canonicalize.DecodeRecord(canonicalize.SeismicEndpoint, message.Payload)
+		item := canonicalize.DecodeRecord(canonicalize.SeismicEndpoint, message.Payload, s.Adaptations)
 		ref := recordRef{hazardID: item.HazardID, refID: item.RefID}
 		if item.Err != nil {
 			result, err := s.park(ctx, message, item.Err, ref)

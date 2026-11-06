@@ -59,6 +59,7 @@ type Config struct {
 	AuditToken           string
 	KubernetesNamespace  string
 	TopologyNode         string
+	SchemaAdaptations    string
 }
 
 // Load reads and validates every setting. Invalid values stop the process at start,
@@ -75,6 +76,7 @@ func Load() (Config, error) {
 		AuditToken:          os.Getenv("AUDIT_TOKEN"),
 		KubernetesNamespace: os.Getenv("KUBERNETES_NAMESPACE"),
 		TopologyNode:        env("TOPOLOGY_NODE", "compose"),
+		SchemaAdaptations:   os.Getenv("SCHEMA_ADAPTATIONS"),
 	}
 	r.durations(&c)
 	r.counts(&c)

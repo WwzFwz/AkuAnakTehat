@@ -239,3 +239,18 @@ func TestResentFieldReportIsDuplicateNotConflict(t *testing.T) {
 		t.Fatalf("err %v outcome %s", err, outcome)
 	}
 }
+
+func TestRefetchedStuckRecordIsStoredOnce(t *testing.T) {
+	store := newMemStore()
+	service := newService(store)
+	ctx := context.Background()
+	body := volcanicBody("VR-9", "kelud", "Siaga")
+	_, _ = service.Handle(ctx, pollMessage("m1", canonicalize.VolcanicEndpoint, body, 1))
+	_, _ = service.Handle(ctx, pollMessage("m2", canonicalize.VolcanicEndpoint, body, 2))
+
+	result, err := service.Handle(ctx, pollMessage("m3", canonicalize.VolcanicEndpoint, body, 3))
+
+	if err != nil || len(store.openRows()) != 1 || result.Resolves("m1#0") {
+		t.Fatalf("err %v open %v result %+v", err, store.openRows(), result)
+	}
+}

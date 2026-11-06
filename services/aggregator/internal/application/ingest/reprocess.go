@@ -26,7 +26,7 @@ func isRecordRow(messageID string) bool {
 }
 
 func (s *Service) reprocessPollRecord(ctx context.Context, message Message) (Result, error) {
-	item := canonicalize.DecodeRecord(message.Endpoint, message.Payload)
+	item := canonicalize.DecodeRecord(message.Endpoint, message.Payload, s.Adaptations)
 	ref := recordRef{messageID: message.ID, payload: message.Payload, hazardID: item.HazardID, refID: item.RefID}
 	switch {
 	case item.Err != nil:

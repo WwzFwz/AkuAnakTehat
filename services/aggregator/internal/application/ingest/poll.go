@@ -15,7 +15,7 @@ func (s *Service) handlePollResponse(ctx context.Context, message Message) (Resu
 	if message.Truncation.Truncated {
 		return s.finishPoll(ctx, message, s.parkResult(ctx, message, canonicalize.ErrOversized))
 	}
-	items, err := canonicalize.Decode(message.Endpoint, message.Payload)
+	items, err := canonicalize.Decode(message.Endpoint, message.Payload, s.Adaptations)
 	if err != nil {
 		return s.finishPoll(ctx, message, s.parkResult(ctx, message, err))
 	}

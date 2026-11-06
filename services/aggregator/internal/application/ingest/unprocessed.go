@@ -105,15 +105,31 @@ func (s *Service) park(ctx context.Context, message Message, failure error, reco
 		return result, s.Store.SaveUnprocessed(ctx, row)
 	}
 	err := s.Store.WithHazardTx(ctx, record.hazardID, func(tx Tx) error {
-		if err := tx.SaveUnprocessed(ctx, row); err != nil {
+		saved, err := saveOnce(ctx, tx, row)
+		if err != nil {
 			return err
 		}
-		return holdUnlessHeld(ctx, tx, record.hazardID, row.MessageID)
+		result.Unresolved = []string{saved}
+		return holdUnlessHeld(ctx, tx, record.hazardID, saved)
 	})
 	if err != nil && ctx.Err() == nil {
 		return result, s.Store.SaveUnprocessed(ctx, row)
 	}
 	return result, err
+}
+
+// saveOnce stores row unless an open row already holds the same bytes for the same
+// hazard. Polling overlaps, so a stuck record is fetched again every cycle; without
+// this each fetch would add another copy. It returns the name of the stored row.
+func saveOnce(ctx context.Context, tx Tx, row Unprocessed) (string, error) {
+	existing, found, err := tx.OpenRowFor(ctx, row.HazardID, row.Truncation.SHA256)
+	if err != nil {
+		return "", err
+	}
+	if found && existing != row.MessageID {
+		return existing, nil
+	}
+	return row.MessageID, tx.SaveUnprocessed(ctx, row)
 }
 
 func holdUnlessHeld(ctx context.Context, tx Tx, hazardID, messageID string) error {
@@ -150,7 +166,7 @@ func (m Message) routingHazard() string {
 	case KindCanonicalHazard:
 		return canonicalize.DecodeCanonical(m.Payload).HazardID
 	case KindCatalogRecord:
-		return canonicalize.DecodeRecord(canonicalize.SeismicEndpoint, m.Payload).HazardID
+		return canonicalize.DecodeRecord(canonicalize.SeismicEndpoint, m.Payload, nil).HazardID
 	}
 	return ""
 }
