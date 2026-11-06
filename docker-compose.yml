@@ -18,10 +18,6 @@ services:
     networks: [edge_net, auth_net, source_net]
 
   aggregator-migrate:
-        condition: service_completed_successfully
-    networks: [store_net]
-
-  aggregator-migrate:
     build: ./services/aggregator
     entrypoint: [/migrate]
     env_file: ./env/aggregator.env
