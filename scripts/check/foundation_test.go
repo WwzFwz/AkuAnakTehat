@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -444,6 +446,13 @@ var shards = []string{"pg-shard-1", "pg-shard-2", "pg-shard-3"}
 func shardSQL(t *testing.T, shard, sql string) string {
 	t.Helper()
 	return docker(t, sql, "exec", "-T", shard, "sh", "-ec", `exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`)
+}
+
+// shardOf returns the shard that owns hazardID, with the same hash as the Aggregator
+// (docs/api/storage.md), for fixtures written straight into storage.
+func shardOf(hazardID string) string {
+	sum := sha256.Sum256([]byte(hazardID))
+	return shards[binary.BigEndian.Uint64(sum[:8])%uint64(len(shards))]
 }
 
 // statusSQL reads data that is written to every shard, such as source status and

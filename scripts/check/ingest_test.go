@@ -35,7 +35,9 @@ func TestIngestPipeline(t *testing.T) {
 		found := sources()
 		return found["BMKG"] && found["PVMBG"] && query(`SELECT count(*)=3 FROM poll_positions;`) == "t"
 	})
-	wait("both sources healthy", func() bool { return query(`SELECT bool_and(status='HEALTHY') FROM source_status;`) == "t" })
+	wait("both sources healthy", func() bool {
+		return query(`SELECT bool_and(status='HEALTHY') FROM source_status WHERE source IN ('BMKG','PVMBG');`) == "t"
+	})
 	if sumShards(t, `SELECT count(*) FROM outbox;`) == 0 {
 		t.Fatal("ingest must create outbox snapshots")
 	}
@@ -82,7 +84,7 @@ func TestIngestPipeline(t *testing.T) {
 	migrationBefore := query(`SELECT version::text || chr(58) || dirty::text FROM schema_migrations;`)
 	docker(t, "", "restart", "aggregator")
 	wait("Aggregator resumes from stored poll positions", func() bool {
-		return query(`SELECT max(last_attempt_at)>'`+beforeRestart+`' FROM source_status;`) == "t"
+		return query(`SELECT max(last_attempt_at)>'`+beforeRestart+`' FROM source_status WHERE source IN ('BMKG','PVMBG');`) == "t"
 	})
 	if sumShards(t, `SELECT count(*) FROM hazard_events WHERE hazard_id='`+marker+`';`) != 1 {
 		t.Fatal("restart lost stable hazard identity")

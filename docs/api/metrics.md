@@ -92,3 +92,5 @@ Atribut span yang dipakai adalah `bnpb.correlation_id`, `bnpb.source`, `bnpb.uni
 ## Log
 
 Satu baris JSON per kejadian ke stdout, dengan field `time`, `level`, `msg`, `service`, dan `correlation_id` seperti M1. Log yang berada di dalam span juga memuat `trace_id`. Kredensial, token, dan payload data tidak pernah ditulis ke log.
+
+Panggilan keluar ditulis sebagai `outbound_call` dengan `latency_ms`. Panggilan ke sumber dan API Kubernetes selalu ditulis. Panggilan ke PostgreSQL dan Kafka hanya ditulis bila gagal atau memakan waktu sedikitnya 100 ms, karena dengan tiga shard satu siklus polling sudah memicu puluhan statement. Latensi setiap panggilan tetap tercatat di `bnpb_outbound_request_duration_seconds`.

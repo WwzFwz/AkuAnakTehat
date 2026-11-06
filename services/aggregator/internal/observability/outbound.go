@@ -31,10 +31,20 @@ var defaultMetrics *Metrics
 // UseMetrics makes Outbound record into m.
 func UseMetrics(m *Metrics) { defaultMetrics = m }
 
+// SlowCall is the latency from which a storage or broker call is logged even when it
+// succeeds. Below it, such calls are only counted in metrics: with three shards a
+// single poll issues dozens of statements, and logging each one buried every other line.
+const SlowCall = 100 * time.Millisecond
+
+// quietDependencies are logged only when a call fails or is slow.
+var quietDependencies = map[string]bool{"postgres": true, "kafka": true}
+
 func Outbound(ctx context.Context, dependency, operation string, started time.Time, err error) {
 	elapsed := time.Since(started)
-	slog.Info("outbound_call", "dependency", dependency, "operation", operation, "correlation_id", RequestID(ctx),
-		"trace_id", TraceID(ctx), "latency_ms", float64(elapsed.Microseconds())/1000, "ok", err == nil)
+	if err != nil || elapsed >= SlowCall || !quietDependencies[dependency] {
+		slog.Info("outbound_call", "dependency", dependency, "operation", operation, "correlation_id", RequestID(ctx),
+			"trace_id", TraceID(ctx), "latency_ms", float64(elapsed.Microseconds())/1000, "ok", err == nil)
+	}
 	if defaultMetrics == nil {
 		return
 	}
@@ -61,6 +71,36 @@ func (PostgresTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.T
 // operation ID; per-record publish logs retain the ingest correlation ID.
 type KafkaHook struct{}
 
+// OnBrokerE2E logs failed or slow broker requests only; heartbeats and fetches run
+// many times a second per client and are counted in metrics instead.
 func (KafkaHook) OnBrokerE2E(_ kgo.BrokerMetadata, key int16, e kgo.BrokerE2E) {
-	slog.Info("outbound_call", "dependency", "kafka", "api_key", key, "correlation_id", RequestID(context.Background()), "latency_ms", float64(e.DurationE2E().Microseconds())/1000, "ok", e.Err() == nil)
+	elapsed := e.DurationE2E()
+	if e.Err() != nil || elapsed >= SlowCall {
+		slog.Info("outbound_call", "dependency", "kafka", "api_key", key, "correlation_id", RequestID(context.Background()),
+			"latency_ms", float64(elapsed.Microseconds())/1000, "ok", e.Err() == nil)
+	}
+	if defaultMetrics != nil {
+		outcome := "ok"
+		if e.Err() != nil {
+			outcome = "error"
+		}
+		defaultMetrics.OutboundRequests.WithLabelValues("kafka", kafkaOperation(key), outcome).Inc()
+		defaultMetrics.OutboundDuration.WithLabelValues("kafka", kafkaOperation(key)).Observe(elapsed.Seconds())
+	}
+}
+
+// kafkaOperation names the common request types; the rest share one label value
+// so the metric keeps a small, fixed set of series.
+func kafkaOperation(key int16) string {
+	switch key {
+	case 0:
+		return "produce"
+	case 1:
+		return "fetch"
+	case 12:
+		return "heartbeat"
+	case 24, 26:
+		return "transaction"
+	}
+	return "other"
 }
