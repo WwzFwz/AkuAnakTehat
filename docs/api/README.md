@@ -4,7 +4,7 @@
 
 Tempat menyepakati kontrak integrasi sebelum anggota mengimplementasikan komponen masing-masing.
 
-**Status:** kontrak berikut mendokumentasikan implementasi yang terhubung. Hubungan dengan spesifikasi, bukti pengujian, dan celah yang masih terbuka dijelaskan dalam [audit persyaratan](../requirements-audit.md).
+**Status:** kontrak M2 dibekukan sebelum implementasi M2. Kontrak M1 yang belum diperbarui tetap berlaku sampai bagiannya dikerjakan. Hubungan dengan spesifikasi, bukti pengujian, dan celah yang masih terbuka dijelaskan dalam [audit persyaratan](../requirements-audit.md).
 
 ## Dokumen kontrak
 
@@ -19,6 +19,12 @@ Tempat menyepakati kontrak integrasi sebelum anggota mengimplementasikan kompone
 | [token-http.md](token-http.md) | Request/response token dan refresh pada fondasi. |
 | [mock-http.md](mock-http.md) | Kontrak sumber, admin, kredensial, dan semantik since. |
 | [reliability.md](reliability.md) | Batas ukuran, karantina, retry storage, checkpoint, freshness, dan trace outbound. |
+| [topics.md](topics.md) | Topik Kafka M2, kunci, partisi, header, jenis pesan, dan transaksi leader. |
+| [audit.md](audit.md) | Audit API sesuai Lampiran A, unit penyimpanan, dan penanda partial. |
+| [ops.md](ops.md) | Status dan alasan pesan gagal, rute BNPB Internal Ops, dan pemrosesan ulang. |
+| [field-reports.md](field-reports.md) | `POST /field-reports`, pesan Kafka laporan, dan penyimpanan idempotent. |
+| [analytics.md](analytics.md) | Agregasi lintas shard untuk dashboard analitik dan penanda belum lengkap. |
+| [metrics.md](metrics.md) | Nama metrik, label, span trace, dan format log. |
 
 ## Kontrak dan alur
 

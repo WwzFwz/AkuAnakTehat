@@ -1,20 +1,20 @@
-# Envelope event kanonik — kontrak baseline
+# HazardEvent dan envelope event
 
-**Status:** ingest A sudah menulis envelope ini sebagai snapshot outbox dalam transaksi yang sama dengan hazard. Relay producer dan tiga consumer sudah diimplementasikan. Detail operasional ada di [kontrak consumer](consumers.md).
+[Indeks kontrak](README.md)
 
-Topic: `bnpb.hazard-events.v1`. Key: `hazard_id`. Satu partisi, satu broker, replication factor 1, dan retensi tujuh hari pada baseline.
+Relay outbox Aggregator menulis envelope berikut ke `bnpb.hazard-events.v1` dalam urutan versi per hazard. Topik, kunci, dan partisinya ada di [kontrak topik](topics.md).
 
 ```json
 {
   "schema_version": 1,
   "event_id": "0199a100-0000-7000-8000-000000000001",
   "event_type": "hazard.upserted",
-  "hazard_id": "0199a100-0000-7000-8000-000000000002",
+  "hazard_id": "e8d1426d-ef8c-584d-b474-9de17e748810",
   "version": 1,
   "correlation_id": "demo-example",
   "published_at": "2026-09-30T01:00:01Z",
   "hazard": {
-    "hazard_id": "0199a100-0000-7000-8000-000000000002",
+    "hazard_id": "e8d1426d-ef8c-584d-b474-9de17e748810",
     "source": "BMKG",
     "source_ref_id": "DEMO-E001",
     "hazard_type": "SEISMIC",
@@ -31,21 +31,97 @@ Topic: `bnpb.hazard-events.v1`. Key: `hazard_id`. Satu partisi, satu broker, rep
 
 Contoh di atas sintetis, bukan bukti kejadian atau hasil pengujian.
 
+## Nilai yang dikenal
+
+| Field | Nilai |
+| --- | --- |
+| `source` | `BMKG`, `PVMBG`, `SATELIT`, `SENSOR_PANTAI` |
+| `hazard_type` | `SEISMIC`, `VOLCANIC`, `WILDFIRE`, `COASTAL` |
+| `severity` | `NORMAL`, `WASPADA`, `SIAGA`, `AWAS` |
+
+Pasangan sumber dan jenis bahaya tetap. BMKG menghasilkan SEISMIC, PVMBG menghasilkan VOLCANIC, SATELIT menghasilkan WILDFIRE, dan SENSOR_PANTAI menghasilkan COASTAL. Ketiga consumer wajib menerima keempat sumber sebelum WILDFIRE dan COASTAL dialirkan. Sebelum itu, decoder lama akan melempar event baru ke DLQ.
+
+## hazard_id
+
+`hazard_id` adalah UUID versi 5, sehingga memproses ulang data yang sama selalu menghasilkan ID yang sama.
+
+```text
+namespace = e6173a9d-6905-5b06-bdfe-648577b84338
+name      = source + "|" + source_ref_id      (byte UTF-8, tanpa normalisasi)
+hazard_id = UUIDv5(namespace, name)           (teks huruf kecil dengan tanda hubung)
+```
+
+Namespace di atas adalah `UUIDv5(NAMESPACE_URL, "https://github.com/WwzFwz/AkuAnakTehat/hazard-id")`. Aggregator dan sensor-adapter wajib mengunci contoh berikut di tesnya masing-masing.
+
+| source | source_ref_id | hazard_id |
+| --- | --- | --- |
+| `BMKG` | `DEMO-E001` | `e8d1426d-ef8c-584d-b474-9de17e748810` |
+| `SATELIT` | `fire-0a41c7` | `3d6579af-1817-554e-9074-8530f89a72e2` |
+| `SENSOR_PANTAI` | `buoy-01\|2026-11-14T00:00:00Z` | `37e12ab2-9343-5719-af7d-6e21e8043fcb` |
+
 ## Semantik
 
-- `event_id` mengidentifikasi perubahan yang dicatat dalam outbox; tidak berubah saat retry/replay.
-- `version` mulai dari 1 dan meningkat hanya ketika isi bisnis berubah. `hazard_id` pada envelope dan payload harus sama.
-- `published_at` pada envelope adalah waktu producer menyiapkan payload publikasi, bukan waktu ACK broker. Pertahankan nilainya bersama payload outbox saat retry. Kolom `outbox.published_at` mempunyai arti terpisah: waktu ACK dicatat oleh relay.
-- `ingested_at` adalah penerimaan pertama record logis; pembaruan tidak menggantinya. `occurred_at` berasal dari sumber.
-- `attributes` mempertahankan nilai JSON asli; unknown fields dibaca secara toleran. Perubahan destruktif memerlukan kontrak/topic versi lain.
-- Warning relevan dimasukkan ke `attributes.tsunami_warnings`, diurutkan berdasarkan warning_id. Bila unknown field sumber memakai nama yang dipesan (`tsunami_warnings`/`source_extensions`), nilainya dipertahankan di `attributes.source_extensions` untuk menghindari penimpaan.
-- Ringkasan publik: hazard_id, source, hazard_type, severity, area_name, occurred_at, ingested_at. source_ref_id, latitude, longitude, dan attributes adalah Mentah.
-- Kafka ini untuk consumer internal. Field mentah tidak disajikan ke Media melalui topic ini.
+- `event_id` mengidentifikasi satu perubahan di outbox dan tidak berubah saat retry atau replay.
+- `version` mulai dari 1 dan naik hanya ketika isi bisnis berubah. `hazard_id` pada envelope dan payload selalu sama.
+- `published_at` adalah waktu Aggregator menyiapkan payload, bukan waktu ACK broker.
+- `ingested_at` adalah waktu penerimaan pertama record logis menurut jam PostgreSQL shard pemiliknya, dan pembaruan tidak menggantinya. `occurred_at` berasal dari sumber.
+- `attributes` mempertahankan nilai JSON asli, dan field yang tidak dikenal dibaca secara toleran. Perubahan destruktif memerlukan versi kontrak atau topik baru.
+- Warning tsunami dimasukkan ke `attributes.tsunami_warnings` pada gempa terkait, diurutkan menurut `warning_id`. Dashboard analitik menghitung tsunami dari field ini.
+- Ringkasan publik terdiri dari hazard_id, source, hazard_type, severity, area_name, occurred_at, dan ingested_at. source_ref_id, latitude, longitude, dan attributes termasuk data Mentah, termasuk untuk WILDFIRE dan COASTAL.
+
+## WILDFIRE
+
+Dibentuk fire-processor dari deteksi VIIRS sesuai Definisi Kebakaran pada spesifikasi M2.
+
+| Field | Isi |
+| --- | --- |
+| `source` | `SATELIT` |
+| `source_ref_id` | Identifier kebakaran yang stabil, berawalan `fire-` |
+| `area_name` | Provinsi dengan titik pusat terdekat pada tabel `services/fire-processor/reference/` |
+| `latitude`, `longitude` | Rata-rata aritmetika koordinat deteksi yang ikut dihitung |
+| `occurred_at` | Waktu deteksi paling awal, yaitu `acq_date` digabung `acq_time` dalam UTC |
+| `severity` | AWAS bila ≥ 20 deteksi atau total FRP ≥ 100 MW, SIAGA bila ≥ 6 deteksi atau total FRP ≥ 30 MW, selain itu WASPADA |
+
+| Atribut | Isi |
+| --- | --- |
+| `detection_count` | Jumlah deteksi yang ikut dihitung |
+| `satellites` | Daftar satelit pendeteksi tanpa duplikat, diurutkan |
+| `max_confidence` | Confidence tertinggi dengan urutan `l` < `n` < `h` |
+| `total_frp_mw` | Jumlah FRP dalam MW, dibulatkan 2 desimal |
+| `detection_keys` | `satellite\|acq_date\|acq_time\|latitude\|longitude`, diurutkan menaik |
+| `fire_status` | `active`, `shrunk`, atau `retracted` |
+
+`detection_keys` memakai teks token JSON dari feed apa adanya. Feed mengirim `acq_time`, `latitude`, dan `longitude` sebagai angka JSON, contohnya `"acq_time":7`, sehingga kuncinya berbentuk `N21|2026-11-14|7|0.91805|116.01947`. Token tidak boleh diubah ke float lalu dicetak ulang.
+
+Kebakaran yang tersisa kurang dari 2 deteksi tidak dihapus. Event-nya diperbarui dengan `fire_status` bernilai `shrunk` atau `retracted`, dan selisihnya dengan referensi asisten dijelaskan di laporan P4.
+
+## COASTAL
+
+Bentuk atribut COASTAL ditetapkan setelah dokumen kontrak dasar Sensor Pantai diterima. Sampai saat itu, yang sudah tetap hanya `source=SENSOR_PANTAI`, `hazard_type=COASTAL`, dan rumus `hazard_id` di atas.
+
+## Pesan HazardEvent kanonik
+
+fire-processor dan sensor-adapter mengirim HazardEvent kanonik ke `bnpb.ingest.raw.v1` dengan `kind=canonical_hazard`, kunci `hazard_id`, dan header pada [kontrak topik](topics.md#header). Value berisi field HazardEvent tanpa `ingested_at`.
+
+```json
+{
+  "hazard_id": "3d6579af-1817-554e-9074-8530f89a72e2",
+  "source": "SATELIT",
+  "source_ref_id": "fire-0a41c7",
+  "hazard_type": "WILDFIRE",
+  "severity": "SIAGA",
+  "area_name": "Kalimantan Tengah",
+  "latitude": -2.51234,
+  "longitude": 113.8045,
+  "occurred_at": "2026-11-12T02:43:00Z",
+  "attributes": {"detection_count": 6, "satellites": ["N20", "N21"], "max_confidence": "h", "total_frp_mw": 41.45, "detection_keys": ["N20|2026-11-12|243|-2.51230|113.80440"], "fire_status": "active"}
+}
+```
+
+Aggregator menghitung ulang `hazard_id` dan menolak pesan yang tidak cocok. Penolakan disimpan di `unprocessed` dengan alasan `hazard_id_mismatch`. Pesan yang sama yang diterima berulang tidak menaikkan versi, karena content hash isinya sama.
+
+Pengirim wajib menulis pesan untuk satu `hazard_id` secara berurutan. Aggregator menyimpan offset Kafka terakhir yang diterapkan per hazard, dan pesan lama dari partisi yang sama yang datang kembali setelah pesan baru tidak menimpa isi yang lebih baru.
 
 ## Delivery dan consumer
 
-Delivery yang dituju at-least-once. Dashboard, notifier, dan pemda memakai group berbeda. Efek persisten diselesaikan sebelum commit offset. Dashboard/pemda menerapkan hanya versi yang lebih baru. Notifier masih dapat mengirim duplikat jika crash setelah kirim sebelum pencatatan dedup.
-
-Topic DLQ: `bnpb.hazard-events.v1.dlq`. Pesan memuat payload asli dan konteks group asal, alasan gagal, jumlah percobaan, topic/partition/offset asal, serta correlation ID. Offset asal baru diselesaikan sesudah publish DLQ di-ACK. DLQ bukan bukti efek bisnis telah berhasil.
-
-Menambah partisi dapat mengubah pemetaan key; strategi transisi ordering berada di luar baseline M1.
+Delivery bersifat at-least-once. Dashboard, Notifier, dan Pemda memakai group berbeda dan menyelesaikan efek persisten sebelum commit offset. Dashboard dan Pemda hanya menerapkan versi yang lebih baru. Topik DLQ `bnpb.hazard-events.v1.dlq` tetap dipakai ketiga consumer dengan header M1 yang dijelaskan di [kontrak consumer](consumers.md).
