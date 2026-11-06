@@ -60,6 +60,21 @@ Seed: 20 laporan skema v1 pada 1 September 2026 UTC. ID gunung yang dipakai adal
 
 `POST /admin/schema-version`: body `{"version":2}` mengaktifkan field baru, `{"version":1}` menonaktifkan untuk laporan berikutnya. Alternatif `{"enabled":true/false}` diterima. Body kosong atau `{}` melakukan toggle. Kedua selector sekaligus ditolak. Record lama tidak diubah, jadi v1 dan v2 dapat berdampingan tanpa restart.
 
+Sejak M2, body `{"mode":"<mode>"}` merusak respons berikutnya tanpa mengubah data tersimpan. `version`, `enabled`, dan `mode` tidak boleh dikirim bersamaan.
+
+| `mode` | Respons `/volcanic-reports` |
+| --- | --- |
+| `none` | Normal |
+| `rename` | `alert_level` berganti nama menjadi `level` |
+| `type_change` | `alert_level` menjadi angka 1 sampai 4 |
+| `missing_field` | `volcano_id` dihapus |
+| `truncated` | Hanya separuh pertama body yang dikirim |
+| `deep` | Array bersarang 100 tingkat |
+| `invalid_utf8` | Byte bukan UTF-8 di dalam string |
+| `oversized` | JSON valid berukuran lebih dari 16 MiB |
+
+`ADMIN_KEY_REQUIRED=false` mematikan pemeriksaan `X-Admin-Key` pada endpoint admin. Nilai ini hanya dipakai di cluster demo, karena Tester Agent tidak dapat membaca Secret, dan NetworkPolicy membatasi siapa yang bisa mencapai mock. Di Compose, kunci tetap wajib.
+
 `POST /admin/outage`: body `{"enabled":true,"mode":"hang"}` atau `{"enabled":true,"mode":"error"}`. Mode error menghasilkan 503; mode hang menunggu perubahan state atau pembatalan request. `{"enabled":false}` memulihkan layanan tanpa restart, termasuk membangunkan request hang. Body kosong atau `{}` toggle enabled; mode awal `error`, mode yang dihilangkan mempertahankan nilai sebelumnya. Body eksplisit disarankan untuk script yang dapat diulang. Admin dan health tidak terkena delay/outage.
 
 Respons kedua admin: `{"outage":false,"mode":"error","schema_version":1}` sesuai state setelah perubahan. Body dibatasi 4 KiB; unknown field, JSON rusak, nilai selector tidak valid, atau beberapa dokumen JSON menghasilkan 400.

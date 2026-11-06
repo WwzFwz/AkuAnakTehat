@@ -181,6 +181,7 @@ spec:
             - { name: GENERATION_INTERVAL, value: 10s }
             - { name: PVMBG_DELAY_MIN, value: 500ms }
             - { name: PVMBG_DELAY_MAX, value: 3s }
+            - { name: ADMIN_KEY_REQUIRED, value: "false" }
             - name: PVMBG_TOKEN_HASH
               valueFrom: { secretKeyRef: { name: mocks, key: PVMBG_TOKEN_HASH } }
             - name: ADMIN_KEY_HASH

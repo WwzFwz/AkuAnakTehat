@@ -6,6 +6,7 @@ type Snapshot struct {
 	Outage        bool   `json:"outage"`
 	Mode          string `json:"mode"`
 	SchemaVersion int    `json:"schema_version"`
+	BreakingMode  string `json:"breaking_mode"`
 }
 type State struct {
 	mu      sync.RWMutex
@@ -14,7 +15,7 @@ type State struct {
 }
 
 func New() *State {
-	return &State{value: Snapshot{Mode: "error", SchemaVersion: 1}, changed: make(chan struct{})}
+	return &State{value: Snapshot{Mode: "error", SchemaVersion: 1, BreakingMode: "none"}, changed: make(chan struct{})}
 }
 func (s *State) Snapshot() Snapshot { s.mu.RLock(); defer s.mu.RUnlock(); return s.value }
 func (s *State) Watch() (Snapshot, <-chan struct{}) {
@@ -48,5 +49,13 @@ func (s *State) Schema(version int) Snapshot {
 		}
 	}
 	s.value.SchemaVersion = version
+	return s.value
+}
+
+// Breaking sets how later responses are broken; "none" restores correct responses.
+func (s *State) Breaking(mode string) Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.value.BreakingMode = mode
 	return s.value
 }
