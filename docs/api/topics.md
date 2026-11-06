@@ -24,7 +24,7 @@ Topik dibuat oleh `infra/kafka/init-topics.sh`, yang dipakai Compose dan Job Kub
 
 | Topik | Penulis | Pembaca | Kunci | Partisi | RF demo | Retensi |
 | --- | --- | --- | --- | --- | --- | --- |
-| `bnpb.poll.control.v1` | Leader polling Aggregator | Leader polling Aggregator | `claim:<SOURCE>` atau `position:<endpoint>` | 2 | 3 | compact |
+| `bnpb.poll.control.v1` | Leader polling Aggregator | Consumer group pemilihan leader | `claim:<SOURCE>` | 2 | 3 | compact |
 | `bnpb.ingest.raw.v1` | Leader polling, fire-processor, sensor-adapter | Pekerja ingest Aggregator | Lihat tabel jenis pesan | 6 | 3 | 24 jam |
 | `bnpb.catalog.raw.v1` | Job catalog-loader | Pekerja ingest Aggregator | `hazard_id` | 6 | 2 | 24 jam |
 | `bnpb.field-reports.v1` | Client API | Pekerja ingest Aggregator | `report_id` | 3 | 3 | 7 hari |
@@ -75,6 +75,7 @@ Semua pesan di topik ingest, katalog, laporan lapangan, satelit, dan pesisir mem
 | `correlation_id` | Ya | Correlation ID alur, mengikuti aturan M1 |
 | `traceparent` | Tidak | Konteks trace W3C. Lihat [metrik dan trace](metrics.md) |
 | `endpoint` | Untuk `poll_response` dan `poll_status` | `bmkg.seismic-events`, `bmkg.tsunami-warnings`, atau `pvmbg.volcanic-reports` |
+| `poll_position` | Untuk `poll_response` | Posisi polling berikutnya, RFC 3339 UTC |
 | `content_type` | Tidak | Bawaan `application/json` |
 | `payload_size` | Bila terpotong | Ukuran payload asli dalam byte |
 | `payload_sha256` | Bila terpotong | SHA-256 payload asli, 64 karakter heksadesimal huruf kecil |
@@ -126,14 +127,16 @@ Record katalog disimpan sebagai HazardEvent `source=BMKG` dan `hazard_type=SEISM
 
 ## Topik kontrol polling
 
-Partisi 0 milik BMKG dan partisi 1 milik PVMBG. Pemetaan ini ditetapkan oleh penulis, bukan oleh hash kunci, karena hanya ada dua kunci.
+Partisi 0 milik BMKG dan partisi 1 milik PVMBG. Pemetaan ini ditetapkan oleh penulis, bukan oleh hash kunci, karena hanya ada dua kunci. Semua instance Aggregator bergabung ke group `bnpb-poll-leader` pada topik ini, dan pemegang partisi menjadi leader sumbernya.
 
-| Kunci | Value | Arti |
-| --- | --- | --- |
-| `claim:<SOURCE>` | `{"source":"BMKG","instance":"aggregator-7d9f-x2","claimed_at":"..."}` | Ditulis di awal transaksi, sebelum leader memanggil sumber |
-| `position:<endpoint>` | `{"endpoint":"bmkg.seismic-events","position":"2026-11-14T00:00:00Z"}` | Posisi polling berikutnya, ditulis dalam transaksi yang sama dengan `poll_response` |
+Setiap siklus polling adalah satu transaksi Kafka dengan urutan berikut.
 
-`position` berasal dari header `Date` respons sumber. Bila header itu hilang atau tidak bisa dibaca, waktu lokal saat permintaan dimulai yang dipakai. Leader berikutnya membaca partisi ini dari awal sampai akhir dengan `read_committed` sebelum melakukan polling pertama.
+1. Leader menulis record `claim:<SOURCE>` dengan value `{"source":"BMKG","instance":"aggregator-7d9f-x2","claimed_at":"..."}`, lalu menunggu ACK broker.
+2. Bila broker menolak karena producer sudah dipagari, leader berhenti tanpa memanggil sumber.
+3. Leader memanggil sumber, lalu menulis `poll_response` dan `poll_status` ke `bnpb.ingest.raw.v1` dalam transaksi yang sama.
+4. Transaksi di-commit. Leader lama yang bangun setelah freeze ditolak broker pada langkah 1 atau 4, sehingga hasilnya tidak pernah terbaca oleh pembaca `read_committed`.
+
+`poll_position` berasal dari header `Date` respons sumber. Bila header itu hilang atau tidak bisa dibaca, waktu lokal saat permintaan dimulai yang dipakai. Pekerja ingest menyimpan posisi itu ke tabel `poll_positions` di semua shard yang terjangkau setelah seluruh record respons selesai diproses. Leader baru membaca posisi terbesar dari shard yang terjangkau, lalu mengurangi `POLL_OVERLAP` sebelum memanggil sumber. Posisi tidak pernah mendahului data yang sudah tersimpan, jadi pergantian leader paling buruk mengambil ulang data yang sudah ada, dan kunci unik menyaringnya.
 
 ## Topik satelit dan pesisir
 

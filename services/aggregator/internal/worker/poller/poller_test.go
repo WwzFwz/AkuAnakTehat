@@ -3,80 +3,116 @@ package poller
 import (
 	"context"
 	"errors"
-	"example.com/akuanaktehat/aggregator/internal/application/canonicalize"
-	"example.com/akuanaktehat/aggregator/internal/application/ingest"
 	"io"
 	"log/slog"
-	"sync"
 	"testing"
 	"time"
 )
 
-type checkpoints struct{ stamp time.Time }
-
-func (c checkpoints) ReadCheckpoint(context.Context, string) (time.Time, bool, error) {
-	return c.stamp, !c.stamp.IsZero(), nil
+type fakePublisher struct {
+	cycles  int
+	fenceAt int
+	got     [][]Attempt
+	closed  bool
 }
 
-type capture struct {
-	batches []canonicalize.Batch
-	health  map[string]bool
+func (p *fakePublisher) RunFenced(ctx context.Context, cycle Cycle) error {
+	p.cycles++
+	if p.cycles == p.fenceAt {
+		return ErrFenced
+	}
+	attempts, err := cycle(ctx)
+	p.got = append(p.got, attempts)
+	return err
 }
 
-func (c *capture) ApplyBatch(_ context.Context, b canonicalize.Batch) (ingest.Stats, error) {
-	c.batches = append(c.batches, b)
-	return ingest.Stats{}, nil
+func (p *fakePublisher) Close() { p.closed = true }
+
+type fixedPositions map[string]time.Time
+
+func (f fixedPositions) PollPosition(_ context.Context, endpoint string) (time.Time, bool, error) {
+	stamp, ok := f[endpoint]
+	return stamp, ok, nil
 }
-func (c *capture) RecordPoll(_ context.Context, e string, ok, degraded bool, code string, at time.Time) error {
-	c.health[e] = ok
-	return nil
+
+func quietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func TestWorkerStopsWhenFencedAndNeverFetchesAgain(t *testing.T) {
+	fetches := 0
+	endpoint := &Endpoint{Name: "e", Breaker: Breaker{Threshold: 3, Cooldown: time.Second}, Fetch: func(context.Context, time.Time, string) (Response, error) {
+		fetches++
+		return Response{Body: []byte("[]")}, nil
+	}}
+	publisher := &fakePublisher{fenceAt: 3}
+	worker := &Worker{Source: "BMKG", Endpoints: []*Endpoint{endpoint}, Publisher: publisher, Positions: fixedPositions{},
+		Interval: time.Millisecond, Logger: quietLogger(), Observe: func(string, string) {}}
+
+	err := worker.Run(context.Background())
+
+	if !errors.Is(err, ErrFenced) || fetches != 2 || !publisher.closed {
+		t.Fatalf("err %v fetches %d closed %v", err, fetches, publisher.closed)
+	}
 }
-func TestPartialBMKGAndBreakerRecovery(t *testing.T) {
-	start := time.Now()
-	b := Breaker{Threshold: 2, Cooldown: time.Second}
-	b.Failure(start)
-	if !b.Allow(start) {
-		t.Fatal("opened too early")
+
+func TestWorkerStartsFromStoredPositionMinusOverlap(t *testing.T) {
+	stored := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
+	var since time.Time
+	endpoint := &Endpoint{Name: "e", Breaker: Breaker{Threshold: 3}, Fetch: func(_ context.Context, s time.Time, _ string) (Response, error) {
+		since = s
+		return Response{ServerTime: stored.Add(time.Minute)}, nil
+	}}
+	worker := &Worker{Source: "BMKG", Endpoints: []*Endpoint{endpoint}, Publisher: &fakePublisher{fenceAt: 2},
+		Positions: fixedPositions{"e": stored}, Interval: time.Millisecond, Overlap: 2 * time.Minute, Logger: quietLogger(), Observe: func(string, string) {}}
+
+	_ = worker.Run(context.Background())
+
+	if !since.Equal(stored.Add(-2 * time.Minute)) {
+		t.Fatalf("since %v", since)
 	}
-	b.Failure(start)
-	if b.Allow(start) {
-		t.Fatal("did not open")
+	if !worker.next["e"].Equal(stored.Add(time.Minute)) {
+		t.Fatalf("next position %v", worker.next["e"])
 	}
-	if !b.Allow(start.Add(time.Second)) {
-		t.Fatal("probe not allowed")
-	}
-	b.Failure(start.Add(time.Second))
-	if b.Allow(start.Add(time.Second)) {
-		t.Fatal("failed probe did not reopen")
-	}
-	b.Success()
-	if !b.Allow(start) {
-		t.Fatal("success did not close")
-	}
-	cap := &capture{health: map[string]bool{}}
-	var mu sync.Mutex
+}
+
+func TestOpenBreakerSkipsEndpoint(t *testing.T) {
 	calls := 0
-	stamp := time.Now().Add(-time.Minute).UTC()
-	fetch := func(ctx context.Context, since time.Time, corr string) ([]canonicalize.Item, error) {
-		mu.Lock()
+	failing := &Endpoint{Name: "e", Breaker: Breaker{Threshold: 1, Cooldown: time.Hour}, Fetch: func(context.Context, time.Time, string) (Response, error) {
 		calls++
-		mu.Unlock()
-		if !since.Equal(stamp.Add(-10*time.Second)) || corr == "" {
-			t.Error("checkpoint overlap/correlation missing")
-		}
-		return nil, nil
-	}
-	w := Worker{Endpoints: []*Endpoint{{Name: canonicalize.SeismicEndpoint, Fetch: fetch, Breaker: Breaker{Threshold: 1, Cooldown: time.Hour}}, {Name: canonicalize.WarningEndpoint, Fetch: func(context.Context, time.Time, string) ([]canonicalize.Item, error) {
-		return nil, errors.New("failed")
-	}, Breaker: Breaker{Threshold: 1, Cooldown: time.Hour}}}, Checkpoints: checkpoints{stamp}, Status: cap, Ingest: cap, Overlap: 10 * time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	w.Cycle(context.Background())
-	w.Cycle(context.Background())
-	if len(cap.batches) != 2 || calls != 2 || !cap.health[canonicalize.SeismicEndpoint] || cap.health[canonicalize.WarningEndpoint] {
-		t.Fatal("failed endpoint blocked valid endpoint or advanced its checkpoint")
-	}
-	for _, batch := range cap.batches {
-		if batch.Endpoint != canonicalize.SeismicEndpoint || batch.Watermark.Before(start) {
-			t.Fatal("bad successful checkpoint")
-		}
+		return Response{}, errors.New("source_timeout")
+	}}
+	publisher := &fakePublisher{fenceAt: 4}
+	worker := &Worker{Source: "PVMBG", Endpoints: []*Endpoint{failing}, Publisher: publisher, Positions: fixedPositions{},
+		Interval: time.Millisecond, Logger: quietLogger(), Observe: func(string, string) {}}
+
+	_ = worker.Run(context.Background())
+
+	if calls != 1 || len(publisher.got[1]) != 0 {
+		t.Fatalf("calls %d second cycle %v", calls, publisher.got[1])
 	}
 }
+
+func TestPositionStaysWhenCycleDoesNotCommit(t *testing.T) {
+	start := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
+	endpoint := &Endpoint{Name: "e", Breaker: Breaker{Threshold: 3}, Fetch: func(context.Context, time.Time, string) (Response, error) {
+		return Response{ServerTime: start.Add(time.Hour)}, nil
+	}}
+	worker := &Worker{Source: "BMKG", Endpoints: []*Endpoint{endpoint}, Publisher: &abortingPublisher{},
+		Positions: fixedPositions{"e": start}, Interval: time.Millisecond, Logger: quietLogger(), Observe: func(string, string) {}}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+
+	_ = worker.Run(ctx)
+
+	if !worker.next["e"].Equal(start) {
+		t.Fatalf("position moved to %v without a commit", worker.next["e"])
+	}
+}
+
+type abortingPublisher struct{}
+
+func (abortingPublisher) RunFenced(ctx context.Context, cycle Cycle) error {
+	_, _ = cycle(ctx)
+	return errors.New("broker unavailable")
+}
+
+func (abortingPublisher) Close() {}

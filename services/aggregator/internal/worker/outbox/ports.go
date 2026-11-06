@@ -25,3 +25,14 @@ type Store interface {
 type Publisher interface {
 	Publish(context.Context, Message) error
 }
+
+// Lease makes one instance the only relay of one storage unit.
+type Lease interface {
+	Name() string
+	TryAcquire(context.Context) (bool, error)
+	Check(context.Context) error
+	Release()
+}
+
+// Ownership reports relay ownership changes, for the outbox owner metric.
+type Ownership func(unit string, owned bool)

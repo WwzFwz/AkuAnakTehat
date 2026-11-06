@@ -23,8 +23,27 @@ func RequestID(ctx context.Context) string {
 	id, _ := hazard.UUID()
 	return id
 }
+
+// defaultMetrics lets low-level hooks such as the pgx tracer record metrics
+// without every caller passing the registry around.
+var defaultMetrics *Metrics
+
+// UseMetrics makes Outbound record into m.
+func UseMetrics(m *Metrics) { defaultMetrics = m }
+
 func Outbound(ctx context.Context, dependency, operation string, started time.Time, err error) {
-	slog.Info("outbound_call", "dependency", dependency, "operation", operation, "correlation_id", RequestID(ctx), "latency_ms", float64(time.Since(started).Microseconds())/1000, "ok", err == nil)
+	elapsed := time.Since(started)
+	slog.Info("outbound_call", "dependency", dependency, "operation", operation, "correlation_id", RequestID(ctx),
+		"trace_id", TraceID(ctx), "latency_ms", float64(elapsed.Microseconds())/1000, "ok", err == nil)
+	if defaultMetrics == nil {
+		return
+	}
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	defaultMetrics.OutboundRequests.WithLabelValues(dependency, operation, outcome).Inc()
+	defaultMetrics.OutboundDuration.WithLabelValues(dependency, operation).Observe(elapsed.Seconds())
 }
 
 type PostgresTracer struct{}

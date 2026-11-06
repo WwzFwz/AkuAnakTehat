@@ -3,6 +3,7 @@ package kafka
 import (
 	"context"
 	"errors"
+	"example.com/akuanaktehat/aggregator/internal/adapter/kafkaheader"
 	"example.com/akuanaktehat/aggregator/internal/domain/hazard"
 	"example.com/akuanaktehat/aggregator/internal/observability"
 	"example.com/akuanaktehat/aggregator/internal/worker/outbox"
@@ -20,7 +21,7 @@ type Producer struct {
 }
 
 func New(brokers []string, topic string, timeout time.Duration) (*Producer, error) {
-	c, err := kgo.NewClient(kgo.WithHooks(observability.KafkaHook{}), kgo.SeedBrokers(brokers...), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.RecordDeliveryTimeout(timeout), kgo.ProducerBatchMaxBytes(5<<20), kgo.MaxBufferedRecords(100), kgo.DialTimeout(2*time.Second))
+	c, err := kgo.NewClient(kgo.WithHooks(observability.KafkaHook{}), kgo.SeedBrokers(brokers...), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.RecordDeliveryTimeout(timeout), kgo.ProducerBatchMaxBytes(kafkaheader.MaxRecordBytes), kgo.MaxBufferedRecords(100), kgo.DialTimeout(2*time.Second))
 	if err != nil {
 		return nil, errors.New("invalid Kafka producer configuration")
 	}

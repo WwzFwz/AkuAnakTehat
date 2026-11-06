@@ -2,139 +2,139 @@ package poller
 
 import (
 	"context"
-	"example.com/akuanaktehat/aggregator/internal/application/canonicalize"
-	"example.com/akuanaktehat/aggregator/internal/application/ingest"
+	"errors"
 	"example.com/akuanaktehat/aggregator/internal/domain/hazard"
-	"example.com/akuanaktehat/aggregator/internal/observability"
 	"log/slog"
 	"math/rand/v2"
-	"sort"
 	"time"
 )
 
-type Fetch func(context.Context, time.Time, string) ([]canonicalize.Item, error)
+// Endpoint is one source URL with its own circuit breaker.
 type Endpoint struct {
 	Name    string
-	Fetch   Fetch
+	Fetch   FetchFunc
 	Breaker Breaker
 }
-type Applier interface {
-	ApplyBatch(context.Context, canonicalize.Batch) (ingest.Stats, error)
-}
+
+// Observer receives the outcome of each cycle, for metrics.
+type Observer func(source, outcome string)
+
+// Worker polls one source while this instance is its leader.
 type Worker struct {
-	Endpoints         []*Endpoint
-	Checkpoints       ingest.CheckpointReader
-	Status            ingest.StatusStore
-	Ingest            Applier
-	Interval, Overlap time.Duration
-	Logger            *slog.Logger
-}
-type result struct {
-	batch   canonicalize.Batch
-	err     error
-	code    string
-	skipped bool
-	start   time.Time
+	Source    string
+	Endpoints []*Endpoint
+	Publisher FencedPublisher
+	Positions Positions
+	Interval  time.Duration
+	Overlap   time.Duration
+	Logger    *slog.Logger
+	Observe   Observer
+	next      map[string]time.Time
+	inflight  []Attempt
 }
 
-func (w *Worker) Run(ctx context.Context) {
+// Run polls until ctx ends or a newer leader fences this instance.
+func (w *Worker) Run(ctx context.Context) error {
+	defer w.Publisher.Close()
+	w.loadPositions(ctx)
 	for ctx.Err() == nil {
 		started := time.Now()
-		w.Cycle(ctx)
-		delay := w.Interval - time.Since(started)
-		if delay < 0 {
-			delay = 0
+		err := w.Publisher.RunFenced(ctx, w.cycle)
+		if err == nil {
+			w.advance()
 		}
-		delay += time.Duration(rand.Int64N(max(1, int64(w.Interval/10))))
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
+		w.report(err)
+		if errors.Is(err, ErrFenced) {
+			return err
+		}
+		if !sleep(ctx, w.delayAfter(started)) {
+			break
+		}
+	}
+	return ctx.Err()
+}
+
+// loadPositions reads where the previous leader stopped. Without a stored position
+// the source is polled from the beginning, and unique keys drop what is already stored.
+func (w *Worker) loadPositions(ctx context.Context) {
+	w.next = map[string]time.Time{}
+	for _, endpoint := range w.Endpoints {
+		position, found, err := w.Positions.PollPosition(ctx, endpoint.Name)
+		if err != nil {
+			w.Logger.Warn("poll_position_unavailable", "endpoint", endpoint.Name)
+		}
+		if found {
+			w.next[endpoint.Name] = position
 		}
 	}
 }
 
-// Fetch BMKG endpoints concurrently, then apply sequentially. Each source has
-// its own Worker and no worker starts another cycle until this one completes.
-func (w *Worker) Cycle(ctx context.Context) {
-	pending := make([]chan result, len(w.Endpoints))
-	for i, endpoint := range w.Endpoints {
-		pending[i] = make(chan result, 1)
-		go func(e *Endpoint, out chan<- result) {
-			r := result{start: time.Now().UTC()}
-			r.batch.Endpoint = e.Name
-			if !e.Breaker.Allow(r.start) {
-				r.skipped = true
-				r.code = "circuit_open"
-				out <- r
-				return
-			}
-			corr, err := hazard.UUID()
-			if err != nil {
-				r.err = err
-				r.code = "correlation_unavailable"
-				out <- r
-				return
-			}
-			r.batch.CorrelationID = corr
-			stamp, exists, err := w.Checkpoints.ReadCheckpoint(observability.WithID(ctx, corr), e.Name)
-			if err != nil {
-				r.err = err
-				r.code = "checkpoint_unavailable"
-				out <- r
-				return
-			}
-			if exists {
-				stamp = stamp.Add(-w.Overlap)
-			}
-			// Request-start watermark catches warning updates without requiring a new wire field.
-			r.batch.Watermark = time.Now().UTC()
-			r.batch.Items, r.err = e.Fetch(ctx, stamp, corr)
-			if r.err != nil {
-				r.code = "source_fetch_failed"
-				e.Breaker.Failure(time.Now())
-			} else {
-				e.Breaker.Success()
-			}
-			out <- r
-		}(endpoint, pending[i])
+func (w *Worker) cycle(ctx context.Context) ([]Attempt, error) {
+	w.inflight = fetchAll(ctx, w.pending())
+	return w.inflight, ctx.Err()
+}
+
+// advance moves positions forward only after the cycle committed, so an aborted
+// transaction is fetched again instead of leaving a gap.
+func (w *Worker) advance() {
+	for _, attempt := range w.inflight {
+		if attempt.Err == nil {
+			w.next[attempt.Endpoint] = attempt.Position
+		}
 	}
-	for _, out := range pending {
-		r := <-out
-		if ctx.Err() != nil {
+	w.inflight = nil
+}
+
+// pending lists the fetches of this cycle, skipping endpoints whose breaker is open.
+func (w *Worker) pending() []pendingFetch {
+	var fetches []pendingFetch
+	now := time.Now()
+	for _, endpoint := range w.Endpoints {
+		if !endpoint.Breaker.Allow(now) {
 			continue
 		}
-		if r.skipped {
-			continue
-		} // retain last attempt/failure; a skipped poll is not an HTTP attempt
-		stats := ingest.Stats{}
-		if r.err == nil {
-			unknown := map[string]bool{}
-			for _, item := range r.batch.Items {
-				for _, key := range item.Unknown {
-					unknown[key] = true
-				}
-			}
-			if len(unknown) > 0 {
-				keys := []string{}
-				for k := range unknown {
-					keys = append(keys, k)
-				}
-				sort.Strings(keys)
-				w.Logger.Info("schema_drift", "endpoint", r.batch.Endpoint, "fields", keys, "correlation_id", r.batch.CorrelationID)
-			}
-			stats, r.err = w.Ingest.ApplyBatch(observability.WithID(ctx, r.batch.CorrelationID), r.batch)
-			if r.err != nil {
-				r.code = "ingest_failed"
-			} else if stats.Rejected > 0 {
-				r.code = "records_quarantined"
-			}
+		since := w.next[endpoint.Name]
+		if !since.IsZero() {
+			since = since.Add(-w.Overlap)
 		}
-		if err := w.Status.RecordPoll(observability.WithID(ctx, r.batch.CorrelationID), r.batch.Endpoint, r.err == nil, stats.Rejected > 0, r.code, time.Now().UTC()); err != nil {
-			w.Logger.Error("source_status_failed", "endpoint", r.batch.Endpoint)
-		}
-		w.Logger.Info("poll_complete", "endpoint", r.batch.Endpoint, "ok", r.err == nil, "error_code", r.code, "changed", stats.Changed, "unchanged", stats.Unchanged, "rejected", stats.Rejected, "latency_ms", time.Since(r.start).Milliseconds(), "correlation_id", r.batch.CorrelationID)
+		fetches = append(fetches, pendingFetch{endpoint: endpoint, since: since, correlationID: newCorrelationID()})
+	}
+	return fetches
+}
+
+func (w *Worker) report(err error) {
+	outcome := "ok"
+	switch {
+	case errors.Is(err, ErrFenced):
+		outcome = "fenced"
+		w.Logger.Warn("poll_fenced", "source", w.Source)
+	case err != nil:
+		outcome = "failed"
+		w.Logger.Warn("poll_cycle_failed", "source", w.Source, "reason", err.Error())
+	}
+	w.Observe(w.Source, outcome)
+}
+
+func (w *Worker) delayAfter(started time.Time) time.Duration {
+	delay := max(w.Interval-time.Since(started), 0)
+	return delay + time.Duration(rand.Int64N(max(1, int64(w.Interval/10))))
+}
+
+func newCorrelationID() string {
+	id, err := hazard.UUID()
+	if err != nil {
+		return "poll-" + time.Now().UTC().Format("20060102T150405.000000000")
+	}
+	return id
+}
+
+func sleep(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }

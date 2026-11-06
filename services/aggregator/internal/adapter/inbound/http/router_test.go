@@ -3,145 +3,178 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"example.com/akuanaktehat/aggregator/internal/application/analytics"
+	"example.com/akuanaktehat/aggregator/internal/application/audit"
 	"example.com/akuanaktehat/aggregator/internal/application/query"
+	"example.com/akuanaktehat/aggregator/internal/application/unprocessed"
 	"example.com/akuanaktehat/aggregator/internal/domain/hazard"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
 
-type fakeQuery struct {
-	listFilter query.HazardFilter
-	listPage   query.HazardPage
-	listErr    error
-	getEvent   hazard.Event
-	getErr     error
-	listCalls  int
-	getCalls   int
+type fakeHazards struct {
+	filter query.HazardFilter
+	getErr error
 }
 
-func (f *fakeQuery) List(_ context.Context, filter query.HazardFilter) (query.HazardPage, error) {
-	f.listCalls++
-	f.listFilter = filter
-	return f.listPage, f.listErr
+func (f *fakeHazards) List(_ context.Context, filter query.HazardFilter) (query.HazardPage, error) {
+	f.filter = filter
+	return query.HazardPage{Data: []hazard.Event{{ID: "00000000-0000-0000-0000-000000000001"}}, Partial: true, UnavailableUnits: []string{"shard-2"}}, nil
 }
 
-func (f *fakeQuery) Get(_ context.Context, _ string) (query.HazardDetail, error) {
-	f.getCalls++
-	return query.HazardDetail{Event: f.getEvent}, f.getErr
+func (f *fakeHazards) Get(context.Context, string) (query.HazardDetail, error) {
+	return query.HazardDetail{}, f.getErr
 }
 
-func TestListSuccessAndCorrelation(t *testing.T) {
-	fake := &fakeQuery{listPage: query.HazardPage{
-		Data:    []hazard.Event{{ID: "00000000-0000-0000-0000-000000000001", Source: "BMKG", Type: "SEISMIC"}},
-		Sources: []query.SourceStatus{{Source: "BMKG", Status: "HEALTHY"}},
-	}}
-	handler := New(fake, "internal-secret", time.Second)
-	req := httptest.NewRequest(http.MethodGet, "/internal/hazards?type=SEISMIC&limit=2&since=2026-09-01T00%3A00%3A00Z", nil)
-	req.Header.Set("X-Internal-Key", "internal-secret")
-	req.Header.Set("X-Correlation-ID", "query-test")
+type fakeAudit struct{ block chan struct{} }
+
+func (f fakeAudit) Events(context.Context, audit.EventFilter) (audit.EventPage, error) {
+	if f.block != nil {
+		<-f.block
+	}
+	return audit.EventPage{Items: []hazard.Event{}, Completeness: audit.Completeness{UnavailableUnits: []string{}}}, nil
+}
+func (fakeAudit) Checksum(context.Context, string) (audit.ChecksumReport, error) {
+	return audit.ChecksumReport{}, audit.ErrBadRequest
+}
+func (fakeAudit) Location(context.Context, string) (audit.LocationReport, error) {
+	return audit.LocationReport{}, audit.ErrNotFound
+}
+
+type fakeOps struct{}
+
+func (fakeOps) List(context.Context, unprocessed.Filter) (unprocessed.Page, error) {
+	return unprocessed.Page{UnavailableUnits: []string{}}, nil
+}
+func (fakeOps) Payload(context.Context, string) (unprocessed.Row, error) {
+	return unprocessed.Row{}, nil
+}
+func (fakeOps) Reprocess(context.Context, string, int) (unprocessed.Report, error) {
+	return unprocessed.Report{}, nil
+}
+
+type fakeAnalytics struct{}
+
+func (fakeAnalytics) Summarize(context.Context, analytics.Period) (analytics.Summary, error) {
+	return analytics.Summary{}, nil
+}
+
+func newTestHandler(hazards *fakeHazards, auditReader fakeAudit) http.Handler {
+	return New(Config{Hazards: hazards, Audit: auditReader, Ops: fakeOps{}, Analytics: fakeAnalytics{},
+		Keys: Keys{Internal: "internal-secret", Analytics: "analytics-secret", Audit: "audit-secret"}, Timeout: time.Second})
+}
+
+func serve(handler http.Handler, method, target string, headers map[string]string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, target, nil)
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
 	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, req)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status=%d; want %d", recorder.Code, http.StatusOK)
-	}
-	if recorder.Header().Get("X-Correlation-ID") != "query-test" {
-		t.Fatal("correlation ID was not returned")
-	}
+	handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func TestListPassesPartialMarkersAndCorrelation(t *testing.T) {
+	hazards := &fakeHazards{}
+	headers := map[string]string{"X-Internal-Key": "internal-secret", "X-Correlation-ID": "query-test"}
+
+	recorder := serve(newTestHandler(hazards, fakeAudit{}), http.MethodGet, "/internal/hazards?type=WILDFIRE&limit=2", headers)
+
 	var page query.HazardPage
-	if err := json.Unmarshal(recorder.Body.Bytes(), &page); err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal(recorder.Body.Bytes(), &page); err != nil || recorder.Code != http.StatusOK {
+		t.Fatalf("status %d err %v", recorder.Code, err)
 	}
-	if len(page.Data) != 1 || len(page.Sources) != 1 {
-		t.Fatalf("unexpected page: %+v", page)
+	if !page.Partial || page.UnavailableUnits[0] != "shard-2" || recorder.Header().Get("X-Correlation-ID") != "query-test" {
+		t.Fatalf("page %+v headers %v", page, recorder.Header())
 	}
-	if fake.listFilter.Type != "SEISMIC" || fake.listFilter.Limit != 2 || fake.listFilter.Since == nil {
-		t.Fatalf("unexpected filter: %+v", fake.listFilter)
-	}
-}
-
-func TestListRejectsCredentialsAndQuery(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		key  string
-		path string
-		code string
-	}{
-		{name: "missing key", path: "/internal/hazards", code: "invalid_credentials"},
-		{name: "wrong key", key: "wrong", path: "/internal/hazards", code: "invalid_credentials"},
-		{name: "unknown parameter", key: "internal-secret", path: "/internal/hazards?unknown=x", code: "invalid_query"},
-		{name: "invalid cursor", key: "internal-secret", path: "/internal/hazards?cursor=bad", code: "invalid_cursor"},
-		{name: "zero limit", key: "internal-secret", path: "/internal/hazards?limit=0", code: "invalid_limit"},
-		{name: "negative limit", key: "internal-secret", path: "/internal/hazards?limit=-1", code: "invalid_limit"},
-		{name: "over limit", key: "internal-secret", path: "/internal/hazards?limit=501", code: "invalid_limit"},
-		{name: "malformed escape", key: "internal-secret", path: "/internal/hazards?severity=%zz", code: "invalid_query"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fake := &fakeQuery{}
-			handler := New(fake, "internal-secret", time.Second)
-			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
-			if tc.key != "" {
-				req.Header.Set("X-Internal-Key", tc.key)
-			}
-			recorder := httptest.NewRecorder()
-			handler.ServeHTTP(recorder, req)
-			wantStatus := http.StatusUnauthorized
-			if tc.code != "invalid_credentials" {
-				wantStatus = http.StatusBadRequest
-			}
-			if recorder.Code != wantStatus {
-				t.Fatalf("status=%d; want %d", recorder.Code, wantStatus)
-			}
-			var response errorResponse
-			if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
-				t.Fatal(err)
-			}
-			if response.Error != tc.code || response.CorrelationID == "" {
-				t.Fatalf("response=%+v; want code %s and correlation ID", response, tc.code)
-			}
-			if fake.listCalls != 0 {
-				t.Fatal("invalid request reached query service")
-			}
-		})
+	if hazards.filter.Type != "WILDFIRE" || hazards.filter.Limit != 2 {
+		t.Fatalf("filter %+v", hazards.filter)
 	}
 }
 
-func TestDetailNotFound(t *testing.T) {
-	fake := &fakeQuery{getErr: query.ErrNotFound}
-	handler := New(fake, "internal-secret", time.Second)
-	req := httptest.NewRequest(http.MethodGet, "/internal/hazards/00000000-0000-0000-0000-000000000099", nil)
-	req.Header.Set("X-Internal-Key", "internal-secret")
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, req)
+func TestAnalyticsKeyCannotReadHazards(t *testing.T) {
+	headers := map[string]string{"X-Internal-Key": "analytics-secret"}
+
+	recorder := serve(newTestHandler(&fakeHazards{}, fakeAudit{}), http.MethodGet, "/internal/hazards", headers)
+
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("status %d", recorder.Code)
+	}
+}
+
+func TestUnreachableOwnerIsServiceUnavailable(t *testing.T) {
+	hazards := &fakeHazards{getErr: query.ErrUnitUnavailable}
+	headers := map[string]string{"X-Internal-Key": "internal-secret"}
+
+	recorder := serve(newTestHandler(hazards, fakeAudit{}), http.MethodGet, "/internal/hazards/00000000-0000-0000-0000-000000000001", headers)
+
+	if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), "unit_unavailable") || recorder.Header().Get("Retry-After") == "" {
+		t.Fatalf("status %d body %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestAuditRejectsBadTokenInAppendixShape(t *testing.T) {
+	headers := map[string]string{"Authorization": "Bearer internal-secret"}
+
+	recorder := serve(newTestHandler(&fakeHazards{}, fakeAudit{}), http.MethodGet, "/internal/audit/events", headers)
+
+	if recorder.Code != http.StatusUnauthorized || strings.TrimSpace(recorder.Body.String()) != `{"error":{"code":"unauthorized","message":"token tidak valid"}}` {
+		t.Fatalf("status %d body %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestAuditRejectsUnknownParameter(t *testing.T) {
+	headers := map[string]string{"Authorization": "Bearer audit-secret"}
+
+	recorder := serve(newTestHandler(&fakeHazards{}, fakeAudit{}), http.MethodGet, "/internal/audit/events?sorce=BMKG", headers)
+
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), `"code":"bad_request"`) {
+		t.Fatalf("status %d body %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestAuditLocationNotFound(t *testing.T) {
+	headers := map[string]string{"Authorization": "Bearer audit-secret"}
+
+	recorder := serve(newTestHandler(&fakeHazards{}, fakeAudit{}), http.MethodGet, "/internal/audit/location?hazard_id=x", headers)
+
 	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("status=%d; want %d", recorder.Code, http.StatusNotFound)
-	}
-	if fake.getCalls != 1 {
-		t.Fatalf("get calls=%d; want 1", fake.getCalls)
+		t.Fatalf("status %d", recorder.Code)
 	}
 }
 
-func TestQueryTimeoutIsUnavailable(t *testing.T) {
-	fake := &fakeQuery{}
-	fake.listErr = context.DeadlineExceeded
-	handler := New(fake, "internal-secret", time.Millisecond)
-	req := httptest.NewRequest(http.MethodGet, "/internal/hazards", nil)
-	req.Header.Set("X-Internal-Key", "internal-secret")
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, req)
-	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status=%d; want %d", recorder.Code, http.StatusServiceUnavailable)
+func TestAuditLimitsConcurrentRequests(t *testing.T) {
+	block := make(chan struct{})
+	handler := newTestHandler(&fakeHazards{}, fakeAudit{block: block})
+	headers := map[string]string{"Authorization": "Bearer audit-secret"}
+	done := make(chan int, maxAuditRequests)
+	for i := 0; i < maxAuditRequests; i++ {
+		go func() { done <- serve(handler, http.MethodGet, "/internal/audit/events", headers).Code }()
 	}
-	var response errorResponse
-	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
-		t.Fatal(err)
+	time.Sleep(50 * time.Millisecond)
+
+	recorder := serve(handler, http.MethodGet, "/internal/audit/events", headers)
+	close(block)
+
+	if recorder.Code != http.StatusTooManyRequests {
+		t.Fatalf("status %d", recorder.Code)
 	}
-	if response.Error != "dependency_unavailable" {
-		t.Fatalf("error=%q; want dependency_unavailable", response.Error)
+	for i := 0; i < maxAuditRequests; i++ {
+		if code := <-done; code != http.StatusOK {
+			t.Fatalf("blocked request ended with %d", code)
+		}
 	}
-	if !errors.Is(fake.listErr, context.DeadlineExceeded) {
-		t.Fatal("test setup did not use deadline error")
+}
+
+func TestAuditUnprocessedOmitsPartialWhenComplete(t *testing.T) {
+	headers := map[string]string{"Authorization": "Bearer audit-secret"}
+
+	recorder := serve(newTestHandler(&fakeHazards{}, fakeAudit{}), http.MethodGet, "/internal/audit/unprocessed", headers)
+
+	if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != `{"items":[],"next_cursor":null}` {
+		t.Fatalf("status %d body %s", recorder.Code, recorder.Body.String())
 	}
 }

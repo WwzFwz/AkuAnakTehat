@@ -100,3 +100,43 @@ func TestPermanentFailurePreservesEvidenceAndAllowsNextEvent(t *testing.T) {
 		t.Fatal("rejection lost or incorrectly marked published")
 	}
 }
+
+type fakeLease struct {
+	acquired bool
+	checks   int
+	failAt   int
+}
+
+func (l *fakeLease) Name() string { return "shard-1" }
+func (l *fakeLease) TryAcquire(context.Context) (bool, error) {
+	l.acquired = true
+	return true, nil
+}
+func (l *fakeLease) Check(context.Context) error {
+	l.checks++
+	if l.checks >= l.failAt {
+		return errors.New("lease lost")
+	}
+	return nil
+}
+func (l *fakeLease) Release() { l.acquired = false }
+
+func TestRelayStopsPublishingWhenLeaseIsLost(t *testing.T) {
+	store := &memoryStore{rows: []Message{{ID: 1, EventID: "a"}}}
+	pub := &publisher{}
+	lease := &fakeLease{failAt: 2}
+	relay := &Relay{Store: store, Publisher: pub, BatchSize: 10, Interval: time.Millisecond, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	var owned []bool
+
+	relay.drainWhileHeld(ctx, lease)
+	relay.RunAsOwner(ctx, &fakeLease{failAt: 1}, func(_ string, held bool) { owned = append(owned, held) })
+
+	if len(pub.sent) != 1 || lease.checks != 2 {
+		t.Fatalf("sent %d checks %d", len(pub.sent), lease.checks)
+	}
+	if len(owned) < 2 || !owned[0] || owned[1] {
+		t.Fatalf("ownership changes %v", owned)
+	}
+}

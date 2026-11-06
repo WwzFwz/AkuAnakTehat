@@ -113,16 +113,42 @@ func randomSecret() (string, error) {
 
 func digest(s string) string { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:]) }
 
-func buildFiles() (map[string][]byte, error) {
-	secrets := make([]string, 8)
-	for i := range secrets {
+// credentials are the random values shared between generated files.
+type credentials struct {
+	postgres, redis, bmkg, pvmbg, admin, internal, analytics, audit string
+}
+
+func newCredentials() (credentials, error) {
+	values := make([]string, 8)
+	for i := range values {
 		s, err := randomSecret()
 		if err != nil {
-			return nil, err
+			return credentials{}, err
 		}
-		secrets[i] = s
+		values[i] = s
 	}
-	postgres, redis, bmkg, pvmbg, admin, internal := secrets[0], secrets[1], secrets[2], "pvmbg_"+secrets[3], secrets[4], secrets[5]
+	return credentials{values[0], values[1], values[2], "pvmbg_" + values[3], values[4], values[5], values[6], values[7]}, nil
+}
+
+func buildFiles() (map[string][]byte, error) {
+	secrets, err := newCredentials()
+	if err != nil {
+		return nil, err
+	}
+	files, err := keyFiles()
+	if err != nil {
+		return nil, err
+	}
+	for path, content := range envFiles(secrets) {
+		files[path] = []byte(fileHeader + content)
+	}
+	if err = addClientFiles(files); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+func keyFiles() (map[string][]byte, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
@@ -135,44 +161,78 @@ func buildFiles() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	files := map[string][]byte{
+	return map[string][]byte{
 		"env/keys/jwt-private.pem": pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: privDER}),
 		"env/keys/jwt-public.pem":  pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER}),
+	}, nil
+}
+
+const fileHeader = "# Generated local development configuration. Do not commit.\n"
+
+// shardCount is the number of PostgreSQL shards in Compose; Kubernetes uses the same.
+const shardCount = 3
+
+func envFiles(c credentials) map[string]string {
+	return map[string]string{
+		"env/postgres.env": lines("POSTGRES_DB=bnpb", "POSTGRES_USER=bnpb", "POSTGRES_PASSWORD="+c.postgres),
+		"env/redis.env":    lines("REDIS_PASSWORD=" + c.redis),
+		"env/bmkg-mock.env": lines("HTTP_ADDR=:8081", "BMKG_KEY_HASH="+digest(c.bmkg), "GENERATION_INTERVAL=10s",
+			"BMKG_FIXED_DELAY=100ms"),
+		"env/pvmbg-mock.env": lines("HTTP_ADDR=:8082", "PVMBG_TOKEN_HASH="+digest(c.pvmbg), "ADMIN_KEY_HASH="+digest(c.admin),
+			"GENERATION_INTERVAL=10s", "PVMBG_DELAY_MIN=500ms", "PVMBG_DELAY_MAX=3s"),
+		"env/auth-service.env": lines("HTTP_ADDR=:8090", "JWT_PRIVATE_KEY_FILE=/run/keys/jwt-private.pem", "JWT_ISSUER=bnpb-auth",
+			"JWT_AUDIENCE=bnpb-api", "CLIENTS_FILE=/run/config/clients.json", "REDIS_ADDR=auth-store:6379",
+			"REDIS_PASSWORD="+c.redis, "REDIS_TIMEOUT=200ms", "ACCESS_TOKEN_TTL=60s", "REFRESH_TOKEN_TTL=8h",
+			"TOKEN_RATE_LIMIT=20", "TOKEN_RATE_BURST=40"),
+		"env/client-api.env": lines("HTTP_ADDR=:8080", "JWT_PUBLIC_KEY_FILE=/run/keys/jwt-public.pem", "JWT_ISSUER=bnpb-auth",
+			"JWT_AUDIENCE=bnpb-api", "AGGREGATOR_URL=http://aggregator:9000", "INTERNAL_KEY="+c.internal,
+			"AGGREGATOR_TIMEOUT=1500ms", "MAX_CONCURRENT=100", "RATE_LIMIT_RPS=100", "RATE_LIMIT_BURST=200"),
+		"env/aggregator.env": aggregatorEnv(c),
+		"env/demo.env": lines("BMKG_API_KEY="+c.bmkg, "PVMBG_TOKEN="+c.pvmbg, "PVMBG_ADMIN_KEY="+c.admin,
+			"INTERNAL_KEY="+c.internal, "ANALYTICS_KEY="+c.analytics, "AUDIT_TOKEN="+c.audit),
 	}
-	put := func(path, content string) {
-		files[path] = []byte("# Generated local development configuration. Do not commit.\n" + content)
+}
+
+func aggregatorEnv(c credentials) string {
+	entries := []string{"HTTP_ADDR=:9000", fmt.Sprintf("SHARD_COUNT=%d", shardCount)}
+	for i := 1; i <= shardCount; i++ {
+		entries = append(entries, fmt.Sprintf("SHARD_%d_DATABASE_URL=postgres://bnpb:%s@pg-shard-%d:5432/bnpb?sslmode=disable", i, c.postgres, i))
 	}
-	put("env/postgres.env", "POSTGRES_DB=bnpb\nPOSTGRES_USER=bnpb\nPOSTGRES_PASSWORD="+postgres+"\n")
-	put("env/redis.env", "REDIS_PASSWORD="+redis+"\n")
-	put("env/bmkg-mock.env", "HTTP_ADDR=:8081\nBMKG_KEY_HASH="+digest(bmkg)+"\nGENERATION_INTERVAL=10s\nBMKG_FIXED_DELAY=100ms\n")
-	put("env/pvmbg-mock.env", "HTTP_ADDR=:8082\nPVMBG_TOKEN_HASH="+digest(pvmbg)+"\nADMIN_KEY_HASH="+digest(admin)+"\nGENERATION_INTERVAL=10s\nPVMBG_DELAY_MIN=500ms\nPVMBG_DELAY_MAX=3s\n")
-	put("env/auth-service.env", "HTTP_ADDR=:8090\nJWT_PRIVATE_KEY_FILE=/run/keys/jwt-private.pem\nJWT_ISSUER=bnpb-auth\nJWT_AUDIENCE=bnpb-api\nCLIENTS_FILE=/run/config/clients.json\nREDIS_ADDR=auth-store:6379\nREDIS_PASSWORD="+redis+"\nREDIS_TIMEOUT=200ms\nACCESS_TOKEN_TTL=60s\nREFRESH_TOKEN_TTL=8h\nTOKEN_RATE_LIMIT=20\nTOKEN_RATE_BURST=40\n")
-	put("env/client-api.env", "HTTP_ADDR=:8080\nJWT_PUBLIC_KEY_FILE=/run/keys/jwt-public.pem\nJWT_ISSUER=bnpb-auth\nJWT_AUDIENCE=bnpb-api\nAGGREGATOR_URL=http://aggregator:9000\nINTERNAL_KEY="+internal+"\nAGGREGATOR_TIMEOUT=1500ms\nMAX_CONCURRENT=100\nRATE_LIMIT_RPS=100\nRATE_LIMIT_BURST=200\n")
-	put("env/aggregator.env", "HTTP_ADDR=:9000\nDATABASE_URL=postgres://bnpb:"+postgres+"@canonical-db:5432/bnpb?sslmode=disable\nBMKG_URL=http://bmkg-mock:8081\nBMKG_API_KEY="+bmkg+"\nPVMBG_URL=http://pvmbg-mock:8082\nPVMBG_TOKEN="+pvmbg+"\nINTERNAL_KEY="+internal+"\nKAFKA_BROKERS=kafka:9092\nKAFKA_TOPIC=bnpb.hazard-events.v1\n")
-	put("env/demo.env", "BMKG_API_KEY="+bmkg+"\nPVMBG_TOKEN="+pvmbg+"\nPVMBG_ADMIN_KEY="+admin+"\nINTERNAL_KEY="+internal+"\n")
+	entries = append(entries, "BMKG_URL=http://bmkg-mock:8081", "BMKG_API_KEY="+c.bmkg, "PVMBG_URL=http://pvmbg-mock:8082",
+		"PVMBG_TOKEN="+c.pvmbg, "INTERNAL_KEY="+c.internal, "ANALYTICS_KEY="+c.analytics, "AUDIT_TOKEN="+c.audit,
+		"KAFKA_BROKERS=kafka:9092")
+	return lines(entries...)
+}
+
+// lines joins env entries, one per line, ending with a newline.
+func lines(entries ...string) string {
+	return strings.Join(entries, "\n") + "\n"
+}
+
+// clientScopes follows docs/api/token-http.md.
+var clientScopes = map[string][]string{
+	"media":      {"hazard:read:summary"},
+	"field-team": {"hazard:read:summary", "hazard:read:raw", "field-report:write", "alert:read"},
+	"bnpb-ops":   {"hazard:read:summary", "hazard:read:raw", "ops:failed:read", "ops:failed:write"},
+}
+
+func addClientFiles(files map[string][]byte) error {
 	clients := []client{}
 	demos := []demoClient{}
 	for _, id := range []string{"media", "field-team", "bnpb-ops"} {
 		secret, err := randomSecret()
 		if err != nil {
-			return nil, err
+			return err
 		}
-		scopes := []string{"hazard:read:summary"}
-		if id != "media" {
-			scopes = append(scopes, "hazard:read:raw")
-		}
-		clients = append(clients, client{id, digest(secret), scopes})
-		demos = append(demos, demoClient{id, secret, scopes})
+		clients = append(clients, client{id, digest(secret), clientScopes[id]})
+		demos = append(demos, demoClient{id, secret, clientScopes[id]})
 	}
-	files["env/clients.json"], err = json.MarshalIndent(clients, "", "  ")
-	if err != nil {
-		return nil, err
+	var err error
+	if files["env/clients.json"], err = json.MarshalIndent(clients, "", "  "); err != nil {
+		return err
 	}
 	files["env/demo-clients.json"], err = json.MarshalIndent(demos, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return files, nil
+	return err
 }
 
 func validateExisting(root string) error {
@@ -216,8 +276,8 @@ func validateExisting(root string) error {
 		"bmkg-mock": {"HTTP_ADDR", "BMKG_KEY_HASH"}, "pvmbg-mock": {"HTTP_ADDR", "PVMBG_TOKEN_HASH", "ADMIN_KEY_HASH"},
 		"auth-service": {"HTTP_ADDR", "JWT_PRIVATE_KEY_FILE", "JWT_ISSUER", "JWT_AUDIENCE", "CLIENTS_FILE", "REDIS_ADDR", "REDIS_PASSWORD"},
 		"client-api":   {"HTTP_ADDR", "JWT_PUBLIC_KEY_FILE", "JWT_ISSUER", "JWT_AUDIENCE", "AGGREGATOR_URL", "INTERNAL_KEY"},
-		"aggregator":   {"DATABASE_URL", "BMKG_API_KEY", "PVMBG_TOKEN", "INTERNAL_KEY", "KAFKA_BROKERS"},
-		"demo":         {"BMKG_API_KEY", "PVMBG_TOKEN", "PVMBG_ADMIN_KEY", "INTERNAL_KEY"},
+		"aggregator":   {"SHARD_1_DATABASE_URL", "BMKG_API_KEY", "PVMBG_TOKEN", "INTERNAL_KEY", "ANALYTICS_KEY", "AUDIT_TOKEN", "KAFKA_BROKERS"},
+		"demo":         {"BMKG_API_KEY", "PVMBG_TOKEN", "PVMBG_ADMIN_KEY", "INTERNAL_KEY", "ANALYTICS_KEY", "AUDIT_TOKEN"},
 	}
 	for name, keys := range required {
 		values := map[string]string{}

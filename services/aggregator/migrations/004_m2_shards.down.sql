@@ -1,0 +1,17 @@
+DROP TABLE field_reports;
+DROP TABLE held_keys;
+DROP TABLE unprocessed;
+DELETE FROM source_status WHERE source IN ('SATELIT','SENSOR_PANTAI');
+DROP TABLE poll_positions;
+CREATE TABLE quarantine(id BIGSERIAL PRIMARY KEY,source TEXT NOT NULL,endpoint TEXT NOT NULL,reason TEXT NOT NULL,correlation_id TEXT NOT NULL,payload JSONB NOT NULL,observed_at TIMESTAMPTZ NOT NULL);
+CREATE TABLE checkpoints(endpoint TEXT PRIMARY KEY,watermark TIMESTAMPTZ NOT NULL);
+ALTER TABLE tsunami_warnings DROP COLUMN applied_offset, DROP COLUMN applied_stream;
+DROP INDEX hazard_source_ingested_idx;
+DROP INDEX hazard_ingested_idx;
+ALTER TABLE hazard_events DROP COLUMN applied_offset, DROP COLUMN applied_stream;
+ALTER TABLE hazard_events DROP CONSTRAINT hazard_events_pair_check;
+DELETE FROM hazard_events WHERE source NOT IN ('BMKG','PVMBG');
+ALTER TABLE hazard_events DROP CONSTRAINT hazard_events_hazard_type_check;
+ALTER TABLE hazard_events ADD CONSTRAINT hazard_events_hazard_type_check CHECK (hazard_type IN ('SEISMIC','VOLCANIC'));
+ALTER TABLE hazard_events DROP CONSTRAINT hazard_events_source_check;
+ALTER TABLE hazard_events ADD CONSTRAINT hazard_events_source_check CHECK (source IN ('BMKG','PVMBG'));

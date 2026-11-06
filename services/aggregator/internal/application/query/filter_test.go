@@ -3,27 +3,34 @@ package query
 import (
 	"context"
 	"errors"
+	"example.com/akuanaktehat/aggregator/internal/domain/hazard"
 	"testing"
 	"time"
 )
 
 type fakeRepository struct {
 	filter HazardFilter
+	pages  []UnitPage
 }
 
-func (f *fakeRepository) List(_ context.Context, filter HazardFilter) (HazardPage, error) {
+func (f *fakeRepository) ListPerUnit(_ context.Context, filter HazardFilter) []UnitPage {
 	f.filter = filter
-	return HazardPage{}, nil
+	if f.pages == nil {
+		return []UnitPage{{Unit: "shard-1"}}
+	}
+	return f.pages
 }
 
-func (f *fakeRepository) Get(context.Context, string) (HazardDetail, error) {
-	return HazardDetail{}, nil
+func (f *fakeRepository) Get(context.Context, string) (hazard.Event, error) {
+	return hazard.Event{}, nil
 }
+
+func (f *fakeRepository) SourceStatuses(context.Context) ([]SourceStatus, error) { return nil, nil }
 
 func TestNormalizeFilter(t *testing.T) {
 	since := time.Date(2026, 9, 1, 0, 0, 0, 123456789, time.FixedZone("test", 7*60*60))
 	repository := &fakeRepository{}
-	service := Service{Repository: repository}
+	service := Service{Store: repository}
 	_, err := service.List(context.Background(), HazardFilter{Since: &since})
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +91,7 @@ func TestCursorRoundTrip(t *testing.T) {
 }
 
 func TestServiceNormalizesEmptyResults(t *testing.T) {
-	service := Service{Repository: &fakeRepository{}}
+	service := Service{Store: &fakeRepository{}}
 	page, err := service.List(context.Background(), HazardFilter{Limit: 1})
 	if err != nil {
 		t.Fatal(err)
