@@ -1,0 +1,14 @@
+# Demo cluster: three VMs with separate kernels, resources exactly as Appendix B.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - { name: akuanaktehat/aggregator, newName: ghcr.io/wwzfwz/akuanaktehat-aggregator, newTag: milestone-2 }
+  - { name: akuanaktehat/client-api, newName: ghcr.io/wwzfwz/akuanaktehat-client-api, newTag: milestone-2 }
+  - { name: akuanaktehat/auth-service, newName: ghcr.io/wwzfwz/akuanaktehat-auth-service, newTag: milestone-2 }
+  - { name: akuanaktehat/bmkg-mock, newName: ghcr.io/wwzfwz/akuanaktehat-bmkg-mock, newTag: milestone-2 }
+  - { name: akuanaktehat/pvmbg-mock, newName: ghcr.io/wwzfwz/akuanaktehat-pvmbg-mock, newTag: milestone-2 }
+  - { name: akuanaktehat/dashboard-updater, newName: ghcr.io/wwzfwz/akuanaktehat-dashboard-updater, newTag: milestone-2 }
+  - { name: akuanaktehat/notifier, newName: ghcr.io/wwzfwz/akuanaktehat-notifier, newTag: milestone-2 }
+  - { name: akuanaktehat/pemda-portal, newName: ghcr.io/wwzfwz/akuanaktehat-pemda-portal, newTag: milestone-2 }

@@ -7,7 +7,7 @@ Kontrak ini mengikuti Lampiran A spesifikasi M2 dan menambahkan keputusan yang t
 ## Akses
 
 - Rute `GET /internal/audit/*` dilayani Aggregator dan dibuka Traefik pada titik masuk yang sama dengan Client API. Rute `/internal/*` lain tidak dibuka Traefik.
-- Header `Authorization: Bearer <audit-token>`. Token hanya dibaca dari Secret `aggregator-audit` kunci `AUDIT_TOKEN`, dan dibandingkan dengan waktu konstan.
+- Header `Authorization: Bearer <audit-token>`. Token hanya dibaca dari Secret `aggregator` kunci `AUDIT_TOKEN`, dan dibandingkan dengan waktu konstan.
 - Token audit tidak berlaku untuk rute Aggregator lain, dan kredensial internal Client API tidak berlaku untuk Audit API.
 - Semua respons `Content-Type: application/json`, waktu ISO 8601 UTC berakhiran `Z`, dan tidak di-cache.
 - Paling banyak 4 permintaan audit diproses bersamaan per instance. Permintaan berikutnya mendapat 429 dengan `Retry-After: 1`.

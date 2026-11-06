@@ -1,0 +1,154 @@
+# Three KRaft brokers, one per node, each also a controller. Every internal topic has
+# three copies and min ISR two, so losing one node keeps both writes and transactions.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: kafka
+  ports:
+    - { name: broker, port: 9092 }
+    - { name: controller, port: 9093 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kafka
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-config
+data:
+  CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+  KAFKA_PROCESS_ROLES: broker,controller
+  KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  KAFKA_LOG_DIRS: /var/lib/kafka/data
+  KAFKA_MESSAGE_MAX_BYTES: "16777216"
+  KAFKA_REPLICA_FETCH_MAX_BYTES: "17825792"
+  KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+  KAFKA_MIN_INSYNC_REPLICAS: "2"
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "3"
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "3"
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "2"
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_UNCLEAN_LEADER_ELECTION_ENABLE: "false"
+  KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+spec:
+  serviceName: kafka
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka
+        role: broker
+    spec:
+      priorityClassName: bnpb-alert-path
+      terminationGracePeriodSeconds: 60
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: kafka
+      containers:
+        - name: kafka
+          image: apache/kafka:3.9.1
+          # Node IDs and advertised names come from the StatefulSet ordinal.
+          command:
+            - sh
+            - -ec
+            - |
+              ordinal="${HOSTNAME##*-}"
+              export KAFKA_NODE_ID=$((ordinal + 1))
+              export KAFKA_ADVERTISED_LISTENERS="PLAINTEXT://${HOSTNAME}.kafka.${POD_NAMESPACE}.svc.cluster.local:9092"
+              export KAFKA_CONTROLLER_QUORUM_VOTERS="1@kafka-0.kafka.${POD_NAMESPACE}.svc.cluster.local:9093,2@kafka-1.kafka.${POD_NAMESPACE}.svc.cluster.local:9093,3@kafka-2.kafka.${POD_NAMESPACE}.svc.cluster.local:9093"
+              exec /etc/kafka/docker/run
+          envFrom:
+            - configMapRef: { name: kafka-config }
+          env:
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+          ports:
+            - { name: broker, containerPort: 9092 }
+            - { name: controller, containerPort: 9093 }
+          readinessProbe:
+            tcpSocket: { port: broker }
+            periodSeconds: 5
+          startupProbe:
+            tcpSocket: { port: broker }
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests: { memory: 512Mi, cpu: 250m }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/kafka/data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: { storage: 5Gi }
+---
+# Same script as Compose; scripts/deploy/deploy.sh fills kafka-topics-script from
+# infra/kafka/init-topics.sh so the topic list exists in one place only.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics
+spec:
+  backoffLimit: 30
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka-topics
+        role: other
+        bnpb.io/kafka-client: "true"
+    spec:
+      restartPolicy: OnFailure
+      priorityClassName: bnpb-best-effort
+      containers:
+        - name: topics
+          image: apache/kafka:3.9.1
+          command: [sh, /config/init-topics.sh]
+          env:
+            - { name: KAFKA_BOOTSTRAP, value: "kafka-0.kafka:9092,kafka-1.kafka:9092,kafka-2.kafka:9092" }
+            - { name: KAFKA_REPLICATION_FACTOR, value: "3" }
+            - { name: KAFKA_MIN_ISR, value: "2" }
+            - { name: KAFKA_CATALOG_REPLICATION_FACTOR, value: "2" }
+            - { name: KAFKA_CATALOG_MIN_ISR, value: "1" }
+            - { name: KAFKA_HEAP_OPTS, value: "-Xmx128m" }
+          resources:
+            requests: { memory: 128Mi, cpu: 50m }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: script, mountPath: /config }
+      volumes:
+        - name: script
+          configMap:
+            name: kafka-topics-script

@@ -6,7 +6,7 @@ analytics-dashboard membaca angka dari Aggregator, bukan dari shard. Aggregator 
 
 ## GET /internal/analytics/summary
 
-Header `X-Internal-Key` berisi kredensial analitik dari Secret `aggregator-analytics` kunci `ANALYTICS_KEY`. Kredensial ini hanya berlaku untuk rute `/internal/analytics/`.
+Header `X-Internal-Key` berisi kredensial analitik dari Secret `aggregator` kunci `ANALYTICS_KEY`. Kredensial ini hanya berlaku untuk rute `/internal/analytics/`.
 
 | Parameter | Aturan |
 | --- | --- |

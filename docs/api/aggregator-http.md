@@ -8,9 +8,9 @@ Aggregator berjalan dengan minimal 3 instance di belakang Service `aggregator:90
 
 | Pemanggil | Kredensial | Rute |
 | --- | --- | --- |
-| Client API | `X-Internal-Key` dari Secret `aggregator-internal` kunci `INTERNAL_KEY` | `/internal/hazards`, `/internal/unprocessed` |
-| analytics-dashboard | `X-Internal-Key` dari Secret `aggregator-analytics` kunci `ANALYTICS_KEY` | `/internal/analytics/` |
-| Pemeriksa asisten | `Authorization: Bearer` dari Secret `aggregator-audit` kunci `AUDIT_TOKEN` | `/internal/audit/`, lihat [Audit API](audit.md) |
+| Client API | `X-Internal-Key` dari Secret `aggregator` kunci `INTERNAL_KEY` | `/internal/hazards`, `/internal/unprocessed` |
+| analytics-dashboard | `X-Internal-Key` dari Secret `aggregator` kunci `ANALYTICS_KEY` | `/internal/analytics/` |
+| Pemeriksa asisten | `Authorization: Bearer` dari Secret `aggregator` kunci `AUDIT_TOKEN` | `/internal/audit/`, lihat [Audit API](audit.md) |
 
 Kredensial yang benar untuk rute lain ditolak 401 `invalid_credentials`. `X-Correlation-ID` diteruskan dan dikembalikan pada respons. Galat memakai bentuk M1 `{"error":"...","message":"...","correlation_id":"..."}`, kecuali Audit API yang mengikuti Lampiran A.
 

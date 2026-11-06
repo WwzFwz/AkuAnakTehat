@@ -1,0 +1,82 @@
+# Patroni keeps its state in ConfigMaps of this namespace. It writes the member role
+# to the patroni-role label, because role is reserved for the Tester Agent and must
+# stay role=store on every PostgreSQL pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: patroni
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: patroni
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create, get, list, patch, update, watch, delete, deletecollection]
+  - apiGroups: [""]
+    resources: [endpoints]
+    verbs: [get, list, patch, update, watch, create, delete, deletecollection]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, patch, update, watch]
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: patroni
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: patroni
+subjects:
+  - kind: ServiceAccount
+    name: patroni
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: patroni-config
+data:
+  PGROOT: /home/postgres/pgdata/pgroot
+  PGUSER_SUPERUSER: postgres
+  PGUSER_STANDBY: standby
+  ALLOW_NOSSL: "true"
+  DCS_ENABLE_KUBERNETES_API: "true"
+  KUBERNETES_USE_CONFIGMAPS: "true"
+  KUBERNETES_SCOPE_LABEL: cluster-name
+  KUBERNETES_ROLE_LABEL: patroni-role
+  KUBERNETES_LABELS: '{"application": "spilo"}'
+  # Patroni 4 renamed the leader label value to primary; the Services select master.
+  PATRONI_KUBERNETES_LEADER_LABEL_VALUE: master
+  USE_WALE: ""
+  USE_WALG_BACKUP: ""
+  BACKUP_SCHEDULE: ""
+  # synchronous_mode keeps a committed row on both copies; strict is off, so the
+  # primary keeps writing alone while its replica is gone, and Kafka still holds
+  # whatever arrives during that window. ttl bounds how long an isolated primary
+  # keeps its leader key before it demotes itself.
+  SPILO_CONFIGURATION: |
+    bootstrap:
+      dcs:
+        ttl: 20
+        loop_wait: 5
+        retry_timeout: 5
+        maximum_lag_on_failover: 1048576
+        synchronous_mode: true
+        synchronous_mode_strict: false
+        postgresql:
+          use_pg_rewind: true
+          parameters:
+            max_connections: 120
+            shared_buffers: 128MB
+            effective_cache_size: 384MB
+            wal_level: replica
+            max_wal_senders: 5
+            tcp_keepalives_idle: 5
+            tcp_keepalives_interval: 2
+            tcp_keepalives_count: 3
+            idle_in_transaction_session_timeout: 10000
