@@ -93,4 +93,4 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan tracked history for secrets
-        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.2 git /repo --redact --no-banner
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.2 git /repo --redact --no-banner --verbose
