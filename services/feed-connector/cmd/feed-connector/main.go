@@ -13,8 +13,11 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/net/http2"
+
 	"example.com/akuanaktehat/feed-connector/internal/config"
 	"example.com/akuanaktehat/feed-connector/internal/feed"
+	"example.com/akuanaktehat/feed-connector/internal/health"
 	"example.com/akuanaktehat/feed-connector/internal/httpapi"
 	"example.com/akuanaktehat/feed-connector/internal/kafka"
 	"example.com/akuanaktehat/feed-connector/internal/observability"
@@ -49,11 +52,24 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer publisher.Close()
-	client := &feed.Client{BaseURL: cfg.FeedURL, Token: cfg.FeedToken, HTTP: streamingClient(), Observe: logOutbound(logger, metrics)}
+	httpClient, err := streamingClient()
+	if err != nil {
+		return err
+	}
+	client := &feed.Client{BaseURL: cfg.FeedURL, Token: cfg.FeedToken, HTTP: httpClient, Observe: logOutbound(logger, metrics)}
 	server := &http.Server{Addr: cfg.HTTPAddr, ReadHeaderTimeout: 2 * time.Second,
 		Handler: httpapi.Handler(publisher, metrics.Handler(), httpapi.Traffic{Requests: metrics.HTTPRequests, Duration: metrics.HTTPDuration})}
 	go watchSession(ctx, client, cfg.SessionInterval, metrics)
-	parts := components{cfg: cfg, client: client, publisher: publisher, metrics: metrics, logger: logger}
+	statusSender, err := kafka.NewStatusSender(cfg.Brokers, cfg.IngestTopic)
+	if err != nil {
+		return err
+	}
+	defer statusSender.Close()
+	tracker := health.NewTracker(time.Now, health.Limits{StaleAfter: cfg.StaleAfter, DownAfter: cfg.DownAfter})
+	reporter := &health.Reporter{Tracker: tracker, Sender: statusSender, Interval: cfg.StatusInterval, Check: 5 * time.Second,
+		Now: time.Now, Logger: logger}
+	go func() { _ = reporter.Run(ctx) }()
+	parts := components{cfg: cfg, client: client, publisher: publisher, metrics: metrics, logger: logger, health: tracker}
 	return serve(ctx, server, parts.relay(), logger)
 }
 
@@ -64,6 +80,7 @@ type components struct {
 	publisher *kafka.Publisher
 	metrics   *observability.Metrics
 	logger    *slog.Logger
+	health    *health.Tracker
 }
 
 func (c components) relay() *relay.Relay {
@@ -73,18 +90,25 @@ func (c components) relay() *relay.Relay {
 		Publisher: tracedPublisher{Publisher: publisher, topic: cfg.Topic, metrics: metrics, logger: logger},
 		Settings:  relay.Settings{BatchSize: cfg.BatchSize, FlushInterval: cfg.FlushInterval, IdleTimeout: cfg.IdleTimeout},
 		Backoff:   &relay.Backoff{Min: cfg.BackoffMin, Max: cfg.BackoffMax, Jitter: rand.Float64},
-		Recorder:  recorder{metrics: metrics},
+		Recorder:  recorder{metrics: metrics, health: c.health},
 		Logger:    logger,
 	}
 }
 
 // streamingClient has no overall timeout because the stream stays open; the relay's
-// idle timer closes a silent connection instead.
-func streamingClient() *http.Client {
+// idle timer closes a silent connection instead. The feed answers in HTTP/2, so the
+// transport pings idle connections: after a network cut a dead connection is dropped
+// within ReadIdleTimeout+PingTimeout instead of being reused until headers time out.
+func streamingClient() (*http.Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 15 * time.Second
 	transport.MaxConnsPerHost = 2
-	return &http.Client{Transport: transport}
+	h2, err := http2.ConfigureTransports(transport)
+	if err != nil {
+		return nil, err
+	}
+	h2.ReadIdleTimeout, h2.PingTimeout = 10*time.Second, 5*time.Second
+	return &http.Client{Transport: transport}, nil
 }
 
 func serve(ctx context.Context, server *http.Server, worker *relay.Relay, logger *slog.Logger) error {

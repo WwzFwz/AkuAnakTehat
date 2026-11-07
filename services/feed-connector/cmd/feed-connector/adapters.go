@@ -10,17 +10,29 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"example.com/akuanaktehat/feed-connector/internal/feed"
+	"example.com/akuanaktehat/feed-connector/internal/health"
 	"example.com/akuanaktehat/feed-connector/internal/kafka"
 	"example.com/akuanaktehat/feed-connector/internal/observability"
 	"example.com/akuanaktehat/feed-connector/internal/relay"
 )
 
-// recorder turns relay notifications into metrics.
-type recorder struct{ metrics *observability.Metrics }
+// recorder turns relay notifications into metrics and feed health.
+type recorder struct {
+	metrics *observability.Metrics
+	health  *health.Tracker
+}
 
-func (r recorder) Published(lastOffset int64, _ int) { r.metrics.FeedOffset.Set(float64(lastOffset)) }
-func (r recorder) Reconnected(reason string)         { r.metrics.Reconnects.WithLabelValues(reason).Inc() }
-func (r recorder) Gap()                              { r.metrics.Gaps.Inc() }
+func (r recorder) Published(lastOffset int64, _ int) {
+	r.metrics.FeedOffset.Set(float64(lastOffset))
+	r.health.Delivered()
+}
+
+func (r recorder) Reconnected(reason string) {
+	r.metrics.Reconnects.WithLabelValues(reason).Inc()
+	r.health.Failed(reason)
+}
+
+func (r recorder) Gap() { r.metrics.Gaps.Inc() }
 
 // tracedPublisher wraps each batch in a kafka.produce span and counts records.
 type tracedPublisher struct {

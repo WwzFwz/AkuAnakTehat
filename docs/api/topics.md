@@ -25,7 +25,7 @@ Topik dibuat oleh `infra/kafka/init-topics.sh`, yang dipakai Compose dan Job Kub
 | Topik | Penulis | Pembaca | Kunci | Partisi | RF demo | Retensi |
 | --- | --- | --- | --- | --- | --- | --- |
 | `bnpb.poll.control.v1` | Leader polling Aggregator | Consumer group pemilihan leader | `claim:<SOURCE>` | 2 | 3 | compact |
-| `bnpb.ingest.raw.v1` | Leader polling, fire-processor, sensor-adapter | Pekerja ingest Aggregator | Lihat tabel jenis pesan | 6 | 3 | 24 jam |
+| `bnpb.ingest.raw.v1` | Leader polling, fire-processor, sensor-adapter, feed-connector (`source_status` saja) | Pekerja ingest Aggregator | Lihat tabel jenis pesan | 6 | 3 | 24 jam |
 | `bnpb.catalog.raw.v1` | Job catalog-loader | Pekerja ingest Aggregator | `hazard_id` | 6 | 2 | 24 jam |
 | `bnpb.field-reports.v1` | Client API | Pekerja ingest Aggregator | `report_id` | 3 | 3 | 7 hari |
 | `bnpb.satellite.raw.v1` | feed-connector | fire-processor | tanpa kunci | 1 | 3 | 7 hari |
@@ -115,7 +115,7 @@ Hanya percobaan yang gagal yang dikirim. Percobaan yang berhasil tercatat saat p
 {"source":"SENSOR_PANTAI","status":"DOWN","observed_at":"2026-11-14T00:00:05Z","stale_since":"2026-11-13T23:58:00Z","reason":"data_stale"}
 ```
 
-`status` bernilai `HEALTHY`, `DEGRADED`, atau `DOWN`. `stale_since` wajib ada bila status bukan `HEALTHY`.
+`status` bernilai `HEALTHY`, `DEGRADED`, atau `DOWN`. `stale_since` wajib ada bila status bukan `HEALTHY`. feed-connector mengirim status `SATELIT` dengan kunci `SATELIT`, dan sensor-adapter mengirim status `SENSOR_PANTAI` dengan kunci `SENSOR_PANTAI`. Keduanya mengirim saat status berubah dan mengulangnya tiap 30 detik.
 
 ### catalog_record
 

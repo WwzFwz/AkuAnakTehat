@@ -14,6 +14,8 @@ Membaca aliran SSE Feed Satelit dan menulis setiap kejadian sebagai satu pesan k
 
 Jaminannya adalah setiap offset feed tersimpan tepat sekali di topik. Feed mengirim at-least-once saat menyambung ulang, pemeriksaan offset menyaring ulangan, dan transaksi menyatukan isi batch dengan posisi baca.
 
+Konektor juga melaporkan kesehatan feed ke Aggregator sebagai `source_status` lewat `bnpb.ingest.raw.v1`, dengan producer terpisah dari transaksi feed. Statusnya `HEALTHY` selama kejadian (termasuk heartbeat) tersimpan, `DEGRADED` setelah `FEED_STALE_AFTER` tanpa kejadian, dan `DOWN` setelah `FEED_DOWN_AFTER` atau langsung saat token ditolak. Status dikirim saat berubah dan diulang tiap `FEED_STATUS_INTERVAL`, dengan `stale_since` berisi waktu kejadian terakhir.
+
 Konektor berjalan satu instance dengan strategi `Recreate`, karena feed menolak koneksi kedua. `transactional.id` yang tetap juga memagari instance lama bila dua pod sempat hidup bersamaan.
 
 ## Berkas
@@ -38,6 +40,8 @@ Konektor berjalan satu instance dengan strategi `Recreate`, karena feed menolak 
 | `FEED_FLUSH_INTERVAL` | `200ms` | Batas tunda saat feed lambat |
 | `FEED_IDLE_TIMEOUT` | `90s` | Heartbeat feed tiba kira-kira tiap 17 detik pada percepatan 60 kali |
 | `FEED_BACKOFF_MIN`, `FEED_BACKOFF_MAX` | `1s`, `30s` | |
+| `KAFKA_INGEST_TOPIC` | `bnpb.ingest.raw.v1` | Tujuan `source_status` |
+| `FEED_STATUS_INTERVAL`, `FEED_STALE_AFTER`, `FEED_DOWN_AFTER` | `30s`, `90s`, `5m` | Ambang `DEGRADED` sama dengan idle timeout, karena heartbeat tiba jauh lebih sering dari itu |
 | `HTTP_ADDR` | `:8094` | `/health`, `/ready` (memeriksa Kafka saja), `/metrics` |
 
 ## Verifikasi

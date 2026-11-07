@@ -26,6 +26,10 @@ type Config struct {
 	BackoffMin      time.Duration
 	BackoffMax      time.Duration
 	SessionInterval time.Duration
+	IngestTopic     string
+	StatusInterval  time.Duration
+	StaleAfter      time.Duration
+	DownAfter       time.Duration
 }
 
 // Load reads the environment. Every bound is checked here so the rest of the code
@@ -35,6 +39,7 @@ func Load() (Config, error) {
 		HTTPAddr: value("HTTP_ADDR", ":8094"), FeedURL: strings.TrimRight(value("SATELLITE_BASE_URL", ""), "/"),
 		FeedToken: os.Getenv("SATELLITE_TOKEN"), Brokers: list(value("KAFKA_BROKERS", "kafka:9092")),
 		Topic: value("KAFKA_TOPIC", "bnpb.satellite.raw.v1"), TransactionalID: value("KAFKA_TRANSACTIONAL_ID", "bnpb-feed-connector"),
+		IngestTopic: value("KAFKA_INGEST_TOPIC", "bnpb.ingest.raw.v1"),
 	}
 	parsers := []error{
 		offsetField{"FEED_START_OFFSET", "0", 0, 1 << 62, &c.StartOffset}.parse(),
@@ -44,6 +49,9 @@ func Load() (Config, error) {
 		durationField{"FEED_BACKOFF_MIN", "1s", 10 * time.Millisecond, time.Minute, &c.BackoffMin}.parse(),
 		durationField{"FEED_BACKOFF_MAX", "30s", time.Second, 10 * time.Minute, &c.BackoffMax}.parse(),
 		durationField{"FEED_SESSION_INTERVAL", "15s", time.Second, 10 * time.Minute, &c.SessionInterval}.parse(),
+		durationField{"FEED_STATUS_INTERVAL", "30s", time.Second, 10 * time.Minute, &c.StatusInterval}.parse(),
+		durationField{"FEED_STALE_AFTER", "90s", time.Second, time.Hour, &c.StaleAfter}.parse(),
+		durationField{"FEED_DOWN_AFTER", "5m", time.Second, 24 * time.Hour, &c.DownAfter}.parse(),
 	}
 	if err := errors.Join(parsers...); err != nil {
 		return c, err
@@ -62,6 +70,10 @@ func (c Config) check() error {
 		return errors.New("KAFKA_BROKERS is empty")
 	case c.BackoffMin > c.BackoffMax:
 		return errors.New("FEED_BACKOFF_MIN exceeds FEED_BACKOFF_MAX")
+	case c.StaleAfter > c.DownAfter:
+		return errors.New("FEED_STALE_AFTER exceeds FEED_DOWN_AFTER")
+	case c.IngestTopic == c.Topic:
+		return errors.New("KAFKA_INGEST_TOPIC must differ from KAFKA_TOPIC")
 	}
 	return nil
 }

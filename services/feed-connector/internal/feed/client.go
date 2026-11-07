@@ -55,6 +55,9 @@ func (c *Client) Open(ctx context.Context, from int64) (body io.ReadCloser, err 
 		request.URL.RawQuery = url.Values{"from": {"0"}}.Encode()
 	}
 	request.Header.Set("Accept", "text/event-stream")
+	// A new stream always dials afresh, so a connection broken by a network cut is
+	// never reused.
+	c.HTTP.CloseIdleConnections()
 	response, err := c.do(request)
 	if err != nil {
 		return nil, err

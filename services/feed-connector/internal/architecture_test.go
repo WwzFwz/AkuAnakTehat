@@ -11,7 +11,7 @@ import (
 
 // inner lists the packages that hold the rules of this service. They must not reach
 // outward to adapters, the entrypoint, or technology libraries; only adapters may.
-var inner = []string{"relay", "sse"}
+var inner = []string{"relay", "sse", "health"}
 
 var forbidden = []string{
 	"example.com/akuanaktehat/feed-connector/internal/feed",
