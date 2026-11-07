@@ -20,21 +20,26 @@ Skrip untuk membangun cluster demo: tiga VM VirtualBox dengan kernel terpisah, k
 | node-b | `bnpb-node-b` | 192.168.56.12 | 3,5 GiB | 3 | Shard 1 dan 2 |
 | node-c | `bnpb-node-c` | 192.168.56.13 | 3,5 GiB | 3 | Shard 2 dan 3 |
 
-Ketiganya berjalan di satu laptop dengan RAM 15,3 GiB dan 16 thread. Kafka, Aggregator, Client API, dan Traefik tersebar di ketiga node.
+node-a dan node-b berjalan di laptop pertama (RAM 15,3 GiB, 16 thread), sedangkan node-c di laptop kedua. Tiga VM tidak muat di satu laptop: dengan dua VM saja, RAM host sudah tersisa sekitar 1 GB. Kafka, Aggregator, Client API, dan Traefik tersebar di ketiga node.
 
 ## Langkah dari awal
 
-1. Matikan Hyper-V supaya VirtualBox berjalan dengan VT-x langsung. Jalankan dari PowerShell Administrator, lalu reboot. Docker Desktop dan WSL2 tidak bisa dipakai selama Hyper-V mati.
+1. Bila Windows mengizinkan, matikan Hyper-V supaya VirtualBox berjalan dengan VT-x langsung. Jalankan dari PowerShell Administrator, lalu reboot. Docker Desktop dan WSL2 tidak bisa dipakai selama Hyper-V mati.
 
    ```powershell
    bcdedit /set hypervisorlaunchtype off
    ```
 
-2. Buat ketiga VM. Login VM dibuat sekali dan disimpan di `env/vm.env`, yang diabaikan Git. Instalasi berjalan tanpa layar dan butuh sekitar 15 sampai 30 menit per VM.
+   Pada laptop pertama, langkah ini dan mematikan Memory Integrity tidak cukup, karena Virtualization-based Security dan Windows Hello Enhanced Sign-in Security tetap menyalakan hypervisor. VirtualBox lalu berjalan di atas Hyper-V (mode NEM, tertulis `NEM:` di `VBox.log`). Cluster tetap berjalan tetapi lebih lambat, dan memori VM ikut ditukar ke disk bila host kehabisan RAM. Sisakan minimal 3 GB RAM bebas di host.
+
+2. Buat VM beserta kunci SSH host. Login VM dibuat sekali dan disimpan di `env/vm.env`, yang diabaikan Git. Instalasi berjalan tanpa layar dan butuh 15 sampai 30 menit per VM. `-Only` membatasi node yang dibuat, sehingga host dengan RAM terbatas bisa memasangnya satu per satu.
 
    ```powershell
-   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso C:\Users\ASUS\VMs\iso\ubuntu-24.04.5-live-server-amd64.iso
+   ssh-keygen -t ed25519 -f C:\Users\ASUS\VMs\bnpb_ed25519
+   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso C:\Users\ASUS\VMs\iso\ubuntu-24.04.5-live-server-amd64.iso -Only a,b -PublicKey C:\Users\ASUS\VMs\bnpb_ed25519.pub
    ```
+
+   Autoinstall bawaan VirtualBox tidak memasang SSH server. Karena itu skrip memasang `openssh-server`, menulis alamat host-only dari dalam chroot installer, mematikan DHCP pada adaptor itu, dan memberi user `bnpb` sudo tanpa password. Node siap ketika port 22 di alamatnya menjawab. Laptop yang tidur ikut membekukan VM, jadi biarkan host menyala dan lid terbuka selama instalasi.
 
 3. Salin folder `scripts/cluster` ke node-a, lalu pasang control plane.
 
@@ -68,6 +73,8 @@ sh scripts/cluster/replace-node.sh b d
 
 Skrip memperbarui penempatan shard, menghapus claim yang menunjuk disk node lama, lalu menunggu Patroni menyalin shard dan broker baru bergabung. Penulisan dan pembacaan tetap berjalan, karena setiap shard masih punya salinan lain dan Kafka masih punya dua broker. Node yang sama dengan disk kosong cukup bergabung ulang dengan hurufnya sendiri setelah objek Node lamanya dihapus.
 
-## Yang belum diuji
+## Hasil percobaan
 
-Skrip-skrip ini belum pernah dijalankan pada VM nyata. Perilaku yang perlu dibuktikan pada percobaan pertama tercatat di rancangan, bagian yang belum pasti: Patroni mengisi ulang replica pada disk kosong, Kafka KRaft pulih dari disk kosong, dan k3s menerima kembali node yang datanya terhapus.
+Langkah 1 sampai 7 sudah dijalankan pada node-a dan node-b di satu laptop pada 7 November 2026, dengan overlay sementara dua node. Hasil dan bug yang ditemukan ada di [docs/evidence/m2-2026-11-07](../../docs/evidence/m2-2026-11-07/README.md).
+
+Yang belum diuji karena node ketiga belum bergabung: penggantian node dengan `replace-node.sh`, Patroni mengisi ulang replica pada disk kosong, Kafka KRaft pulih dari disk kosong, dan k3s menerima kembali node yang datanya terhapus. Jaringan untuk node di dua laptop juga belum disiapkan, karena alamat host-only `192.168.56.0/24` hanya berlaku di dalam satu host.
