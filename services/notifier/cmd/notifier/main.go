@@ -106,7 +106,7 @@ func (p parts) handler(worker *consumer.Consumer, hub *alerts.Hub) http.Handler 
 	mux.Handle("/", api.Handler(p.db, worker, p.db))
 	mux.Handle("GET /metrics", p.metrics.Handler())
 	deps := stream.Deps{Store: p.store, Hub: hub, Window: p.config.Alerts.Window, Resend: p.config.Alerts.Resend,
-		Heartbeat: p.config.Alerts.Heartbeat, Recorder: p.metrics, Logger: p.logger, Now: time.Now}
+		Heartbeat: p.config.Alerts.Heartbeat, RegularBatch: p.config.Alerts.RegularBatch, Recorder: p.metrics, Logger: p.logger, Now: time.Now}
 	if verifier != nil {
 		deps.Verifier = verifier
 	}

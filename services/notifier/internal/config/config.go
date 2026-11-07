@@ -21,6 +21,7 @@ type Alerts struct {
 	CriticalTopic, CriticalGroup      string
 	PublicKeyFile, Issuer, Audience   string
 	Leeway, Window, Resend, Heartbeat time.Duration
+	RegularBatch                      int
 }
 
 func Load() (Config, error) {
@@ -76,5 +77,10 @@ func loadAlerts() (Alerts, error) {
 		}
 		*b.target = parsed
 	}
+	batch, err := strconv.Atoi(value("ALERT_REGULAR_BATCH", "20"))
+	if err != nil || batch < 1 || batch > 500 {
+		return a, errors.New("invalid ALERT_REGULAR_BATCH (1..500)")
+	}
+	a.RegularBatch = batch
 	return a, nil
 }

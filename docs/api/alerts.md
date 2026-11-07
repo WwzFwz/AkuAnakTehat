@@ -38,8 +38,8 @@ Body galat berbentuk `{"error":{"code":"unauthorized","message":"token tidak val
 Membuka aliran `text/event-stream`. Rute ini diteruskan Traefik dari titik masuk publik ke Notifier.
 
 1. Saat tersambung, Notifier mengirim semua peringatan dalam `ALERT_WINDOW` (bawaan 6 jam) yang belum punya tanda terima dari perangkat ini. Peringatan `critical` dikirim lebih dulu, lalu sisanya urut menurut `alert_id`, jadi antrean peringatan biasa tidak pernah menunda peringatan kritis.
-2. Peringatan baru dikirim begitu tersimpan.
-3. Setiap `ALERT_RESEND_INTERVAL` (bawaan 3 detik), peringatan yang belum punya tanda terima dari perangkat ini dikirim lagi.
+2. Peringatan `critical` yang baru dikirim begitu tersimpan. Peringatan `regular` yang baru menunggu putaran berikutnya.
+3. Setiap `ALERT_RESEND_INTERVAL` (bawaan 3 detik), peringatan yang belum punya tanda terima dari perangkat ini dikirim lagi. Semua peringatan `critical` ikut, sedangkan peringatan `regular` paling banyak `ALERT_REGULAR_BATCH` (bawaan 20) per putaran. Batas ini menjaga agar ribuan peringatan biasa, misalnya setelah backlog feed, tidak memenuhi koneksi di depan peringatan kritis.
 4. Setiap 15 detik dikirim komentar `: ping` agar koneksi yang mati cepat terdeteksi.
 
 ```text
@@ -90,3 +90,4 @@ SLO jalur peringatan adalah 99% peringatan kritis menerima tanda terima pertama 
 | `ALERT_WINDOW` | `6h` | Umur peringatan yang masih dikirim ke perangkat yang baru tersambung |
 | `ALERT_RESEND_INTERVAL` | `3s` | Jeda kirim ulang peringatan tanpa tanda terima |
 | `ALERT_HEARTBEAT_INTERVAL` | `15s` | Jeda komentar `: ping` |
+| `ALERT_REGULAR_BATCH` | `20` | Peringatan `regular` paling banyak per putaran kirim ulang |
