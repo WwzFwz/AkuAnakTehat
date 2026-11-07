@@ -1,13 +1,16 @@
 go 1.24.2
 
 use (
-	./tools/field-cli
 	./services/aggregator
-	./services/bmkg-mock
-	./services/pvmbg-mock
 	./services/auth-service
+	./services/bmkg-mock
 	./services/client-api
 	./services/dashboard-updater
+	./services/feed-connector
+	./services/fire-processor
 	./services/notifier
 	./services/pemda-portal
+	./services/pvmbg-mock
+	./services/sensor-adapter
+	./tools/field-cli
 )

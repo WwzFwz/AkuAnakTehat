@@ -1,0 +1,63 @@
+# fire-processor is a stream processor, so it takes the broker class of Appendix B.
+# Its SQLite state lives on hostPath, not on a local-path volume: a volume would pin
+# the pod to a node that may die. On another node it starts with an empty file and
+# rebuilds the same fires by replaying bnpb.satellite.raw.v1 (7 days of retention).
+apiVersion: v1
+kind: Service
+metadata:
+  name: fire-processor
+spec:
+  selector: { app.kubernetes.io/name: fire-processor }
+  ports: [{ name: http, port: 8095 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fire-processor
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: fire-processor }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: fire-processor, role: broker, bnpb.io/kafka-client: "true" }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8095", prometheus.io/path: /metrics }
+    spec:
+      priorityClassName: bnpb-read-path
+      terminationGracePeriodSeconds: 20
+      tolerations:
+        - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 15 }
+        - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 15 }
+      initContainers:
+        - name: own-data
+          image: akuanaktehat/fire-processor
+          command: [chown, "10001:10001", /data]
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL], add: [CHOWN] }
+          resources:
+            requests: { memory: 512Mi, cpu: 10m }
+            limits: { memory: 1Gi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      containers:
+        - name: fire-processor
+          image: akuanaktehat/fire-processor
+          env:
+            - { name: HTTP_ADDR, value: ":8095" }
+            - { name: SQLITE_PATH, value: /data/fire.db }
+            - { name: KAFKA_BROKERS, value: "kafka-0.kafka:9092,kafka-1.kafka:9092,kafka-2.kafka:9092" }
+            - { name: FIRE_ALLOWED_LATENESS, value: 6h }
+            - { name: FIRE_BATCH_SIZE, value: "1000" }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://jaeger-collector:4318" }
+          ports: [{ name: http, containerPort: 8095 }]
+          readinessProbe: { httpGet: { path: /ready, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 10 }
+          resources:
+            requests: { memory: 512Mi, cpu: 100m }
+            limits: { memory: 1Gi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes:
+        - name: data
+          hostPath: { path: /var/lib/bnpb/fire-processor, type: DirectoryOrCreate }
