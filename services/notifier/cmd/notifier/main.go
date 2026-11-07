@@ -36,6 +36,12 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	shutdownTracing, err := observability.StartTracing(ctx)
+	if err != nil {
+		logger.Error("tracing_start_failed", "reason", err.Error())
+		return err
+	}
+	defer shutdownTracing(context.Background())
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
 	db, err := dedup.Open(startup, c.SQLitePath)
 	var store *alerts.Store

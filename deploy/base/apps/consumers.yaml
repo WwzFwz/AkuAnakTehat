@@ -95,6 +95,7 @@ spec:
             - { name: JWT_AUDIENCE, value: bnpb-api }
             - { name: JWT_LEEWAY, value: 60s }
             - { name: ALERT_RESEND_INTERVAL, value: 3s }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://jaeger-collector:4318" }
           ports: [{ name: http, containerPort: 8092 }]
           readinessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 5 }
           resources:

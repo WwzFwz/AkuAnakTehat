@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel/attribute"
 
 	"example.com/akuanaktehat/notifier/internal/alerts"
 	"example.com/akuanaktehat/notifier/internal/contract"
 	"example.com/akuanaktehat/notifier/internal/dlq"
+	"example.com/akuanaktehat/notifier/internal/observability"
 )
 
 // Settings name the topic, group, and DLQ, and the collaborators of the consumer.
@@ -91,6 +93,10 @@ func (c *Consumer) handle(ctx context.Context, fetches kgo.Fetches) error {
 }
 
 func (c *Consumer) apply(ctx context.Context, record *kgo.Record) error {
+	ctx, span := observability.StartSpan(observability.WithTraceParent(ctx, header(record, "traceparent")),
+		"kafka.consume "+c.settings.Topic, attribute.String("bnpb.correlation_id", header(record, "correlation_id")),
+		attribute.String("bnpb.hazard_id", string(record.Key)), attribute.String("bnpb.source", "SENSOR_PANTAI"))
+	defer span.End()
 	hazard, err := contract.DecodeCanonical(record.Key, record.Value)
 	if err != nil {
 		c.consumed("error", 1)

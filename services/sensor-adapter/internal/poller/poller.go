@@ -54,6 +54,12 @@ type Recorder interface {
 	Status(state breaker.State, dataAge time.Duration)
 }
 
+// Tracer opens a span and returns the function that ends it. The poller stays free
+// of tracing libraries; a nil Tracer means no spans.
+type Tracer interface {
+	Start(ctx context.Context, name string) (context.Context, func())
+}
+
 // Settings are validated by config.
 type Settings struct {
 	Interval       time.Duration
@@ -77,6 +83,7 @@ type Poller struct {
 	Recorder  Recorder
 	Logger    *slog.Logger
 	Now       func() time.Time
+	Tracer    Tracer
 
 	network    contract.Network
 	stationsAt time.Time
@@ -106,6 +113,8 @@ func (p *Poller) cycle(ctx context.Context) time.Duration {
 		p.Recorder.Request("short_circuited")
 		return p.Settings.Interval
 	}
+	ctx, end := p.span(ctx, "poll sensor.observations")
+	defer end()
 	if p.network == nil || p.Now().Sub(p.stationsAt) > p.Settings.StationRefresh {
 		p.refreshStations(ctx)
 		return p.Settings.MinGap
@@ -156,6 +165,15 @@ func (p *Poller) failed(ctx context.Context, body []byte, err error) {
 			p.Logger.Warn("violation_publish_failed", "detail", publishErr.Error())
 		}
 	}
+}
+
+// span covers one polling cycle, so the sensor call and the Kafka records it causes
+// share one trace.
+func (p *Poller) span(ctx context.Context, name string) (context.Context, func()) {
+	if p.Tracer == nil {
+		return ctx, func() {}
+	}
+	return p.Tracer.Start(ctx, name)
 }
 
 func sleep(ctx context.Context, wait time.Duration) bool {

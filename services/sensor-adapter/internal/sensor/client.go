@@ -10,6 +10,10 @@ import (
 	"strconv"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+
+	"example.com/akuanaktehat/sensor-adapter/internal/observability"
 	"example.com/akuanaktehat/sensor-adapter/internal/poller"
 )
 
@@ -41,7 +45,14 @@ func (c *Client) Stations(ctx context.Context) ([]byte, error) {
 
 func (c *Client) get(ctx context.Context, operation, path string) (body []byte, err error) {
 	started := time.Now()
-	defer func() { c.Observe(operation, started, err) }()
+	ctx, span := observability.StartSpan(ctx, "GET sensor", attribute.String("bnpb.operation", operation))
+	defer func() {
+		c.Observe(operation, started, err)
+		if err != nil {
+			span.SetStatus(codes.Error, "sensor call failed")
+		}
+		span.End()
+	}()
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+path, nil)
@@ -49,6 +60,7 @@ func (c *Client) get(ctx context.Context, operation, path string) (body []byte, 
 		return nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+c.Token)
+	observability.InjectHTTP(ctx, request.Header)
 	response, err := c.HTTP.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", poller.ErrUnavailable, err)

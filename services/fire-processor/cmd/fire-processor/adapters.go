@@ -67,10 +67,17 @@ func (c countingFetcher) Fetch(ctx context.Context) (processor.Fetched, error) {
 	}
 	c.metrics.KafkaConsumed.WithLabelValues(c.topic, "ok").Add(float64(len(fetched.Records)))
 	first := fetched.Records[0]
-	_, span := observability.StartSpan(observability.WithTraceParent(ctx, first.Trigger.TraceParent), "kafka.consume "+c.topic,
+	spanCtx, span := observability.StartSpan(observability.WithTraceParent(ctx, first.Trigger.TraceParent), "kafka.consume "+c.topic,
 		attribute.String("bnpb.correlation_id", first.Trigger.CorrelationID), attribute.String("bnpb.source", "SATELIT"),
 		attribute.Int("bnpb.records", len(fetched.Records)))
-	span.End()
+	defer span.End()
+	// The HazardEvents of this batch continue from the batch span, so a trace runs from
+	// feed-connector through fire-processor to the Aggregator.
+	if parent := observability.TraceParent(spanCtx); parent != "" {
+		for i := range fetched.Records {
+			fetched.Records[i].Trigger.TraceParent = parent
+		}
+	}
 	return fetched, nil
 }
 

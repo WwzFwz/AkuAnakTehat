@@ -65,8 +65,10 @@ func (m *Metrics) Instrument(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
 		_, pattern := mux.Handler(r)
+		ctx, span := StartSpan(ExtractHTTP(r.Context(), r.Header), "HTTP "+pattern)
+		defer span.End()
 		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		mux.ServeHTTP(recorder, r)
+		mux.ServeHTTP(recorder, r.WithContext(ctx))
 		m.HTTPRequests.WithLabelValues(pattern, r.Method, strconv.Itoa(recorder.status)).Inc()
 		m.HTTPDuration.WithLabelValues(pattern, r.Method).Observe(time.Since(started).Seconds())
 	})

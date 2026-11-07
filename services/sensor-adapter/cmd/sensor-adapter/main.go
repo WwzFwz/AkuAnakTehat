@@ -78,6 +78,7 @@ func (w wiring) poller() *poller.Poller {
 			Jitter: rand.Float64, Now: time.Now}),
 		Fresh:    freshness.New(cfg.StaleAfter, time.Now),
 		Recorder: recorder{metrics: metrics},
+		Tracer:   observability.Tracer{},
 		Logger:   logger,
 		Settings: poller.Settings{Interval: cfg.Interval, MinGap: cfg.MinGap, PageSize: cfg.PageSize,
 			StationRefresh: cfg.StationRefresh, StatusInterval: cfg.StatusInterval, KafkaBackoff: time.Second},

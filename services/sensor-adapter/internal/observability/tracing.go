@@ -2,6 +2,7 @@ package observability
 
 import (
 	"context"
+	"net/http"
 	"os"
 
 	"go.opentelemetry.io/otel"
@@ -44,4 +45,18 @@ func TraceParent(ctx context.Context) string {
 	carrier := propagation.MapCarrier{}
 	propagator.Inject(ctx, carrier)
 	return carrier.Get("traceparent")
+}
+
+// InjectHTTP writes the current trace context into outgoing HTTP headers.
+func InjectHTTP(ctx context.Context, header http.Header) {
+	propagator.Inject(ctx, propagation.HeaderCarrier(header))
+}
+
+// Tracer implements poller.Tracer with OpenTelemetry.
+type Tracer struct{}
+
+// Start opens a span with the sensor source attribute.
+func (Tracer) Start(ctx context.Context, name string) (context.Context, func()) {
+	ctx, span := StartSpan(ctx, name, attribute.String("bnpb.source", "SENSOR_PANTAI"))
+	return ctx, func() { span.End() }
 }
