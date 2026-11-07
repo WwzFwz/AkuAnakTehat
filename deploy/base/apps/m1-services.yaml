@@ -13,7 +13,8 @@ kind: Deployment
 metadata:
   name: client-api
 spec:
-  replicas: 2
+  # No replicas field: the HorizontalPodAutoscaler in client-api-autoscaling.yaml owns
+  # the count, and a fixed value here would reset it on every deploy.
   selector:
     matchLabels: { app.kubernetes.io/name: client-api }
   strategy:

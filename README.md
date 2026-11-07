@@ -6,6 +6,8 @@ Platform koordinasi kebencanaan BNPB untuk **IF4031 Arsitektur Aplikasi Terdistr
 
 M2 melanjutkan sistem M1 dengan satu perubahan besar pada jalur tulis, yaitu semua data masuk lewat Kafka lebih dulu sebelum disimpan ke tiga shard PostgreSQL. BMKG dan PVMBG tetap berupa mock sintetis, sedangkan Feed Satelit dan Sensor Pantai disediakan asisten.
 
+Bonus yang dikerjakan adalah node pada host fisik berbeda (node-c di laptop kedua) dan kapasitas yang menyesuaikan diri (autoscaler Client API). Cara membuktikan keduanya ada di bagian [Bonus](#bonus).
+
 ## Arsitektur
 
 ![Arsitektur sistem BNPB M2](docs/laporan-m2/assets/figures/01-arsitektur.svg)
@@ -188,7 +190,9 @@ Titik masuk publik adalah `http://<alamat-node-mana-pun>:30080`. Ketika token Au
 | `node-b` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS ROG Flow X16 GV601RM | 3 vCPU, 3,5 GiB | Sama dengan node-a |
 | `node-c` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS TUF A14 | 3 vCPU, 3,5 GiB | AMD Ryzen 7 8845HS, 8 core 16 thread, RAM 16 GB |
 
-Setiap node adalah VM dengan kernel sendiri. Di laptop pertama, VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan hypervisor untuk Virtualization-based Security. node-c ditempatkan di laptop kedua karena tiga VM di satu laptop membuat host kehabisan memori. Pada percobaan dua VM, node-b sempat berhenti 140 detik ([bukti](docs/evidence/m2-2026-11-07/README.md)). Alamat jaringan bersama kedua laptop ditulis di sini setelah ditetapkan. Mesin yang menjalankan k6 bukan node cluster.
+Setiap node adalah VM dengan kernel sendiri. Di laptop pertama, VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan hypervisor untuk Virtualization-based Security. node-c ditempatkan di laptop kedua karena tiga VM di satu laptop membuat host kehabisan memori. Pada percobaan dua VM, node-b sempat berhenti 140 detik ([bukti](docs/evidence/m2-2026-11-07/README.md)). Alamat jaringan bersama kedua laptop ditulis di sini setelah ditetapkan.
+
+Kelompok hanya punya dua perangkat fisik, jadi k6 berjalan native di ASUS TUF A14 di samping node-c, di luar pod aplikasi mana pun. Laptop pertama tidak dipakai karena dua VM sudah menyisakan sekitar 1 GB RAM. k6 dan node-c berbagi CPU laptop yang sama, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya. Perbandingan 1 dan 3 instance tetap sebanding karena keduanya diukur dalam kondisi yang sama.
 
 ### Variabel konfigurasi
 
@@ -306,6 +310,13 @@ Metrik dibuka dengan `kubectl -n $NS port-forward deployment/sensor-adapter 8096
 | 6. Kombinasi kegagalan tanpa intervensi | `kubectl exec -n tester-agent daemonset/tester-agent -- /app run practice <nama>` | Semua layanan pulih sendiri dalam window pemulihan |
 | 7. Penjelasan berdasarkan bukti | Dashboard Grafana, `kubectl -n $NS logs deploy/sensor-adapter`, dan `kubectl -n $NS logs deploy/notifier \| grep <correlation_id>` | Status breaker, umur data, dan perjalanan satu event kritis dari `sensor-obs-<id>` sampai tanda terima |
 | 8. Target keandalan | `curl -s localhost:8092/metrics \| grep -E "bnpb_alert_delivery_seconds\|bnpb_alerts_pending_receipt"` | Pemakaian error budget terhadap SLO 99% peringatan kritis terkonfirmasi dalam 5 detik dan 0 tanpa tanda terima |
+
+### Bonus
+
+| Bonus | Perintah | Yang diperiksa |
+| --- | --- | --- |
+| Node pada host fisik berbeda | `kubectl get nodes -o wide` dan tampilan VirtualBox di kedua laptop. Ukur jaringan antar-node dengan `ssh bnpb@<alamat-node-a> ping -c 20 <alamat-node-c>`. Putuskan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua, lalu nyalakan lagi | node-c berada di laptop kedua, latensi dan keterlambatan data antar-node tercatat, dan selama Wi-Fi mati sistem berperilaku seperti kehilangan node pada P1.4 lalu pulih setelah Wi-Fi kembali |
+| Kapasitas yang menyesuaikan diri | Jalankan skenario k6 di `scripts/loadtest` sambil memantau `kubectl -n $NS get hpa client-api -w` dan `kubectl -n $NS get pods -l app.kubernetes.io/name=client-api -w` | Client API bertambah dari 2 sampai paling banyak 5 instance saat CPU melewati 70% dari request, lalu berkurang satu per menit setelah beban turun, tanpa permintaan gagal karena `preStop` 5 detik. Aggregator sengaja tidak memakai autoscaler, karena P2.6 mengubah jumlah instancenya secara manual |
 
 ### Pemulihan setelah pengujian
 
