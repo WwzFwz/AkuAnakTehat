@@ -37,7 +37,7 @@ Body galat berbentuk `{"error":{"code":"unauthorized","message":"token tidak val
 
 Membuka aliran `text/event-stream`. Rute ini diteruskan Traefik dari titik masuk publik ke Notifier.
 
-1. Saat tersambung, Notifier mengirim semua peringatan dalam `ALERT_WINDOW` (bawaan 6 jam) yang belum punya tanda terima dari perangkat ini, urut menurut `alert_id`.
+1. Saat tersambung, Notifier mengirim semua peringatan dalam `ALERT_WINDOW` (bawaan 6 jam) yang belum punya tanda terima dari perangkat ini. Peringatan `critical` dikirim lebih dulu, lalu sisanya urut menurut `alert_id`, jadi antrean peringatan biasa tidak pernah menunda peringatan kritis.
 2. Peringatan baru dikirim begitu tersimpan.
 3. Setiap `ALERT_RESEND_INTERVAL` (bawaan 3 detik), peringatan yang belum punya tanda terima dari perangkat ini dikirim lagi.
 4. Setiap 15 detik dikirim komentar `: ping` agar koneksi yang mati cepat terdeteksi.

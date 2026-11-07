@@ -104,3 +104,16 @@ func TestListShowsFirstReceipt(t *testing.T) {
 		t.Fatalf("items %+v err %v", items, err)
 	}
 }
+
+func TestPendingPutsCriticalAlertsBeforeRegularBacklog(t *testing.T) {
+	store := openStore(t)
+	_, _, _ = store.Add(context.Background(), alert("h1", "SIAGA", PathRegular))
+	_, _, _ = store.Add(context.Background(), alert("h2", "AWAS", PathRegular))
+	_, _, _ = store.Add(context.Background(), alert("h3", "AWAS", PathCritical))
+
+	pending, _ := store.Pending(context.Background(), "dev-1", now.Add(-time.Hour), 1)
+
+	if len(pending) != 1 || pending[0].HazardID != "h3" {
+		t.Fatalf("pending %+v", pending)
+	}
+}
