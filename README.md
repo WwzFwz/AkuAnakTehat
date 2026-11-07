@@ -6,6 +6,8 @@ Platform koordinasi kebencanaan BNPB untuk **IF4031 Arsitektur Aplikasi Terdistr
 
 M2 melanjutkan sistem M1 dengan satu perubahan besar pada jalur tulis, yaitu semua data masuk lewat Kafka lebih dulu sebelum disimpan ke tiga shard PostgreSQL. BMKG dan PVMBG tetap berupa mock sintetis, sedangkan Feed Satelit dan Sensor Pantai disediakan asisten.
 
+Bonus yang dikerjakan adalah node pada host fisik berbeda (node-c di laptop kedua) dan kapasitas yang menyesuaikan diri (autoscaler Client API). Cara membuktikan keduanya ada di bagian [Bonus](#bonus).
+
 ## Arsitektur
 
 ![Arsitektur sistem BNPB M2](docs/laporan-m2/assets/figures/01-arsitektur.svg)
