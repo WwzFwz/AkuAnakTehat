@@ -6,7 +6,7 @@ Mengisolasi Sensor Pantai dari bagian BNPB lain. Adapter memanggil sensor lewat 
 
 ## Kontrak yang dipakai
 
-Dokumen kontrak dasar Sensor Pantai belum kami terima. Bentuk API berikut disimpulkan dari image `sustuna/sensor-pantai` dan harus dicocokkan ulang bila dokumen itu tersedia.
+> **Asumsi.** Dokumen kontrak dasar Sensor Pantai belum kami terima. Bentuk API, aturan validasi, dan nilai bawaan di bawah disimpulkan dari analisis statis image `sustuna/sensor-pantai`, yang belum dijalankan untuk diamati. Semuanya harus dicocokkan ulang bila dokumen itu tersedia. Daftar lengkapnya ada di [catatan P5](../../docs/laporan-m2/catatan-p5-sensor-pantai.md).
 
 - `GET /v1/observations?cursor=<c>&limit=<1..1000>` dengan `Authorization: Bearer <PANTAI_AUTH_TOKEN>` menjawab `{"items":[...],"next_cursor":"...","generated_at":"..."}`.
 - Satu item berisi `observation_id`, `station_id`, `observed_at`, `sea_level_anomaly_m`, `wave_height_m`, `quality`, dan `critical`.

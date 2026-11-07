@@ -102,7 +102,9 @@ Dua kebakaran yang tersambung oleh deteksi baru menjadi satu kebakaran. Kebakara
 
 ## COASTAL
 
-Dibentuk sensor-adapter dari satu observasi Sensor Pantai yang lolos validasi kontrak. Field observasi di bawah disimpulkan dari API image Sensor Pantai karena dokumen kontrak dasarnya belum kami terima, jadi tabel ini dikoreksi bila dokumen itu berbeda.
+> **Asumsi.** Dokumen kontrak dasar Sensor Pantai belum diterima. Field observasi, nilai `quality`, rentang validasi, dan pemetaan severity di bagian ini disimpulkan dari analisis statis image Sensor Pantai. Image itu belum dijalankan untuk diamati. Bagian ini dikoreksi begitu dokumen resminya didapat. Daftar asumsinya ada di [catatan P5](../laporan-m2/catatan-p5-sensor-pantai.md).
+
+Dibentuk sensor-adapter dari satu observasi Sensor Pantai yang lolos validasi kontrak.
 
 | Field | Isi |
 | --- | --- |
