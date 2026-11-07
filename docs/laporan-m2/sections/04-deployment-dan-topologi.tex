@@ -1,0 +1,77 @@
+% !TeX root = ../main.tex
+\section{Deployment dan Topologi}
+\label{sec:deployment}
+
+Sistem berjalan di k3s dengan tiga node. Setiap node adalah VM VirtualBox dengan kernel sendiri, sehingga memenuhi syarat cluster dengan kernel terpisah. Semua komponen berada di namespace \texttt{sistem-informasi-kebencanaan-bnpb} dan dipasang dengan satu perintah \texttt{sh scripts/deploy/deploy.sh demo}.
+
+\diagram{02-deployment}{Penempatan komponen pada node dan host fisik. Setiap shard punya dua salinan di dua node berbeda, sedangkan Aggregator dan broker Kafka tersebar satu per node.}{fig:deployment}
+
+\subsection{Penempatan komponen}
+
+Penempatan diatur dengan label node \texttt{bnpb.io/node}. Komponen yang menyimpan data ditempatkan secara tetap supaya setiap node hanya memegang sebagian data, sedangkan komponen tanpa data dibiarkan berpindah ketika node hilang.
+
+\begin{tabularx}{\linewidth}{P{0.3\linewidth}Y}
+\toprule
+Aturan & Komponen\\
+\midrule
+Tetap di node-a & Redis, Auth Service, Notifier, BMKG Mock, dan PVMBG Mock\\
+Pasangan node per shard & shard-1 di node-a dan node-b, shard-2 di node-b dan node-c, shard-3 di node-c dan node-a. Penempatan ini dibuat dari \texttt{deploy/base/stores/postgres/placement.txt}\\
+Satu per node & Broker Kafka dan instance Aggregator, dengan \en{pod anti-affinity} atau \en{topology spread}\\
+Tersebar, menghindari node-a bila bisa & Client API dan Traefik\\
+Dipilih bebas oleh \en{scheduler} & feed-connector, fire-processor, sensor-adapter, Sensor Pantai, Dashboard Updater, dan Pemda Portal\\
+\bottomrule
+\end{tabularx}
+
+Dengan penempatan ini setiap node memegang dua dari tiga shard, sehingga tidak ada node yang menyimpan seluruh HazardEvent. Karena setiap shard punya salinan di node lain, kehilangan satu node tidak menghilangkan data apa pun.
+
+\subsection{Jalur data antar-node}
+
+Ada tiga jenis lalu lintas yang melintasi node. Pertama, Patroni mereplikasi setiap shard dari \en{primary} ke \en{replica} dengan \texttt{synchronous\_mode}, sehingga baris yang sudah di-\en{commit} sudah ada di kedua salinan. Kedua, broker Kafka mereplikasi setiap partisi ke tiga broker dengan \texttt{min.insync.replicas} 2. Ketiga, Aggregator di node mana pun membaca dan menulis ke shard di node lain lewat Service Kubernetes. Lalu lintas antar-pod memakai flannel VXLAN pada antarmuka \texttt{enp0s8}.
+
+\subsection{Deklarasi topologi}
+
+\begin{tabularx}{\linewidth}{P{0.1\linewidth}P{0.17\linewidth}P{0.16\linewidth}P{0.17\linewidth}Y}
+\toprule
+Node & Peran & Jenis & Host fisik & vCPU dan RAM node\\
+\midrule
+node-a & \en{Control plane} dan \en{worker} & VM VirtualBox 7.2.2 & ASUS ROG Flow X16 GV601RM & 4 vCPU, 5 GiB\\
+node-b & \en{Worker} & VM VirtualBox 7.2.2 & ASUS ROG Flow X16 GV601RM & 3 vCPU, 3,5 GiB\\
+node-c & \en{Worker} & VM VirtualBox 7.2.2 & ASUS TUF A14 & 3 vCPU, 3,5 GiB\\
+\bottomrule
+\end{tabularx}
+
+\begin{tabularx}{\linewidth}{P{0.3\linewidth}Y}
+\toprule
+Host & CPU dan RAM\\
+\midrule
+ASUS ROG Flow X16 GV601RM & AMD Ryzen 9 6900HS dengan 8 \en{core} dan 16 \en{thread}, RAM 16 GB yang terbaca 15,3 GiB oleh Windows\\
+ASUS TUF A14 & AMD Ryzen 7 8845HS dengan 8 \en{core} dan 16 \en{thread}, RAM 16 GB\\
+\bottomrule
+\end{tabularx}
+
+Semua node memakai Ubuntu Server 24.04.5 dan k3s v1.31.6. Kedua laptop terhubung ke satu \en{hotspot} dengan adaptor \en{bridged}, dan setiap node mendapat alamat tetap di luar rentang DHCP \en{hotspot}. Pada laptop pertama VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan \en{hypervisor} untuk \en{Virtualization-based Security}. k6 berjalan di laptop kedua, di luar pod aplikasi mana pun, karena kelompok hanya memiliki dua perangkat fisik.
+
+\pending{Isi alamat jaringan tiap node setelah \en{hotspot} untuk demo ditetapkan.}
+
+Node-c ditempatkan di laptop kedua karena tiga VM tidak muat di satu laptop. Pada percobaan dengan dua VM saja, RAM yang tersisa bagi Windows tinggal sekitar 1 GB, dan node-b sempat berhenti 140 detik karena memorinya ditukar ke disk oleh host (\bukti{m2-2026-11-07/README.md}).
+
+\subsection{Sumber daya dan label}
+
+Setiap \en{container} mendeklarasikan \texttt{requests} dan \texttt{limits} memori sesuai Tabel Sumber Daya pada Lampiran B spesifikasi, dan setiap pod membawa label \texttt{role} yang dibaca Tester Agent. Kesesuaian keduanya diperiksa otomatis oleh \texttt{scripts/deploy/check-manifests.py}, baik saat deploy maupun di CI.
+
+\begin{tabularx}{\linewidth}{P{0.16\linewidth}P{0.2\linewidth}Y}
+\toprule
+Label \texttt{role} & Memori (\en{request}/\en{limit}) & Komponen\\
+\midrule
+\texttt{aggregator} & 256Mi / 512Mi & Aggregator\\
+\texttt{store} & 512Mi / 1Gi & PostgreSQL dan Redis\\
+\texttt{broker} & 512Mi / 1Gi & Kafka dan fire-processor\\
+\texttt{api} & 128Mi / 256Mi & Client API dan Auth Service\\
+\texttt{consumer} & 128Mi / 256Mi & Dashboard Updater, Notifier, dan Pemda Portal\\
+\texttt{mock} & 64Mi / 128Mi & BMKG Mock dan PVMBG Mock\\
+\texttt{sensor} & 128Mi / 256Mi & Sensor Pantai\\
+\texttt{other} & 128Mi / 256Mi & Traefik, feed-connector, sensor-adapter, dan \en{Job}\\
+\bottomrule
+\end{tabularx}
+
+\coderef{scripts/deploy/check-manifests.py}

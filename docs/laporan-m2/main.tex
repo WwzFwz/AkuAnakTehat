@@ -1,0 +1,43 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+\input{metadata}
+
+\begin{document}
+\special{pdf:minorversion 7}
+\hypersetup{pageanchor=false}
+\input{sections/00-sampul}
+\pagenumbering{roman}
+\hypersetup{pageanchor=true}
+\input{sections/01-kontribusi}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% Bagian umum
+\input{sections/02-deskripsi-sistem}
+\input{sections/03-arsitektur}
+\input{sections/04-deployment-dan-topologi}
+\input{sections/05-teknologi-dan-asumsi}
+\input{sections/06-perubahan-dari-m1}
+\input{sections/07-menjalankan-sistem}
+\input{sections/08-observabilitas}
+
+% Bagian per problem
+\input{sections/09-p1-penyimpanan-terbagi}
+\input{sections/10-p2-banyak-instance}
+\input{sections/11-p3-pesan-gagal}
+\input{sections/12-p4-feed-satelit}
+\input{sections/13-p5-sensor-pantai}
+
+% Penutup
+\input{sections/14-bonus}
+\input{sections/15-verifikasi-dan-batasan}
+\input{sections/16-deklarasi-ai}
+\clearpage
+\appendix
+\input{appendices/a-matriks-kriteria}
+\clearpage
+\input{appendices/b-indeks-bukti}
+\clearpage
+\input{references}
+\end{document}

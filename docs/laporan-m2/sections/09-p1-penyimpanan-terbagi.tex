@@ -1,0 +1,110 @@
+% !TeX root = ../main.tex
+\section{P1 Penyimpanan Terbagi}
+\label{sec:p1}
+
+\ringkasan{\textbf{Ringkasan.} HazardEvent dibagi ke tiga shard PostgreSQL berdasarkan \en{hash} \texttt{hazard\_id}, dan setiap shard punya dua salinan di dua node berbeda yang dijaga Patroni dengan replikasi sinkron. Setiap node hanya memegang dua dari tiga shard, tetapi setiap shard masih punya satu salinan ketika sebuah node hilang. Aggregator membaca semua shard secara paralel dan menandai jawaban sebagai \texttt{partial} bila ada shard yang tidak terjangkau sama sekali.}
+
+\subsection{Identifikasi masalah}
+
+P1 meminta dua hal yang saling tarik. Kriteria 1 melarang satu node menyimpan seluruh data, sedangkan kriteria 4 melarang HazardEvent hilang ketika satu node dimatikan dan datanya dihapus. Persoalan pertama adalah \en{data partitioning} atau \en{sharding}, yaitu membagi data ke beberapa lokasi. Persoalan kedua adalah \en{replication}, yaitu menyimpan setiap bagian di lebih dari satu lokasi. Keduanya hanya bisa dipenuhi bersamaan bila ada minimal tiga node, karena dengan dua node, node yang selamat pasti memegang seluruh data.
+
+Kriteria 2 menambahkan persoalan \en{data skew} atau \en{hot spot}, yaitu ketika data alami tidak merata, misalnya lonjakan gempa di satu wilayah. Kriteria 3 dan 4 menambahkan persoalan \en{partial availability} atau \en{graceful degradation}, yaitu bagaimana sistem tetap menjawab ketika sebagian data tidak terjangkau dan bagaimana klien tahu bahwa jawabannya belum lengkap. Dalam literatur hal ini dibahas sebagai pilihan antara \en{harvest} dan \en{yield}.
+
+\subsection{Rancangan dan mekanisme}
+
+\subsubsection*{Identitas dan penentuan shard}
+
+Setiap HazardEvent mendapat \texttt{hazard\_id} berupa UUIDv5 dari \texttt{source} dan \texttt{source\_ref\_id}, sehingga data yang sama selalu mendapat ID yang sama walaupun diproses ulang. Shard pemilik dihitung dari delapan \en{byte} pertama SHA-256 atas \texttt{hazard\_id}, dibaca sebagai bilangan \en{big-endian}, lalu dimodulo tiga. Karena fungsi ini hanya bergantung pada ID, setiap instance Aggregator menghitung shard yang sama tanpa koordinasi, dan Audit API dapat menunjukkan lokasi sebuah HazardEvent hanya dari ID-nya.
+
+\coderef{services/aggregator/internal/adapter/outbound/postgres/shards.go}
+
+\subsubsection*{Salinan dan penempatan}
+
+Setiap shard adalah satu cluster Patroni dengan dua salinan. Penempatannya mengikuti pasangan tetap, yaitu shard-1 di node-a dan node-b, shard-2 di node-b dan node-c, serta shard-3 di node-c dan node-a. Patroni memakai \texttt{synchronous\_mode}, sehingga transaksi yang sudah di-\en{commit} sudah tertulis di kedua salinan. Bila \en{primary} hilang, Patroni menaikkan \en{replica} setelah \en{lease} \en{leader}-nya habis dalam 20 detik.
+
+\subsubsection*{Ketika node datang dan pergi}
+
+Pemetaan dari \texttt{hazard\_id} ke shard tidak pernah berubah, sehingga data tidak perlu dipindah antar-shard ketika node berubah. Yang berubah hanya pemetaan dari shard ke node. Ketika sebuah node hilang, setiap shard yang tinggal punya satu salinan dan tetap melayani baca dan tulis. Ketika node baru bergabung, \texttt{scripts/cluster/replace-node.sh} mengganti huruf node lama dengan node baru di \texttt{placement.txt}, menghapus \en{claim} disk yang menunjuk node lama, lalu Patroni menyalin shard ke node baru dengan \en{base backup}. Setelah salinan itu sinkron, sistem kembali tahan terhadap kehilangan node berikutnya.
+
+\subsubsection*{Baca lintas shard}
+
+\diagram{03-p1-baca-lintas-shard}{Baca lintas shard. Setiap shard dibaca paralel, \en{replica} dipakai bila \en{primary} tidak menjawab, dan jawaban ditandai \texttt{partial} bila kedua salinan sebuah shard tidak terjangkau.}{fig:p1-baca}
+
+Aggregator membaca ketiga shard secara paralel dengan batas waktu 1 detik per shard dan 1,5 detik per permintaan. Bila \en{primary} tidak menjawab, \en{replica} shard itu dicoba. Hasilnya digabung dari \texttt{occurred\_at} terbaru dan dipotong sesuai \texttt{limit}. Bila kedua salinan sebuah shard tidak terjangkau, jawaban tetap dikirim dari shard lain dengan \texttt{partial} bernilai \texttt{true} dan \texttt{unavailable\_units} berisi nama shard itu. Detail satu HazardEvent hanya dibaca dari shard pemiliknya, dan bila kedua salinannya tidak terjangkau jawabannya 503 \texttt{unit\_unavailable}, bukan 404, supaya klien tidak mengira data itu tidak ada.
+
+\coderef{services/aggregator/internal/adapter/outbound/postgres/read.go}
+
+\subsubsection*{Katalog dan Kafka}
+
+Katalog gempa historis dimuat lewat topik \texttt{bnpb.catalog.raw.v1} yang sengaja memakai \en{replication factor} 2 dan enam partisi, sehingga tidak ada broker yang memegang seluruh katalog. Katalog tidak menghasilkan baris \en{outbox}, sehingga tidak ikut masuk ke \texttt{bnpb.hazard-events.v1} yang direplikasi ke ketiga broker.
+
+\subsection{Alternatif dan \en{trade-off}}
+
+\begin{longtable}{P{0.22\linewidth}P{0.34\linewidth}P{0.34\linewidth}}
+\toprule
+Pendekatan & Akibat pada sebaran data saat lonjakan satu wilayah (kriteria 2) & Alasan tidak dipilih atau dipilih\\
+\midrule
+\endhead
+\en{Hash} \texttt{hazard\_id} ke tiga shard tetap (dipilih) & Data tersebar hampir rata walaupun semua gempa berasal dari satu wilayah, karena \en{hash} tidak melihat lokasi & Sederhana, deterministik, dan tidak butuh tabel lokasi. Kekurangannya, jumlah shard tetap tiga dan menambah shard membutuhkan migrasi data\\
+Partisi menurut wilayah atau rentang waktu & Lonjakan di satu wilayah menumpuk di satu shard sehingga shard itu menjadi \en{hot spot} & Baca per wilayah lebih murah, tetapi kriteria 2 justru menguji ketidakmerataan seperti ini\\
+\en{Consistent hashing} dengan \en{virtual node}, seperti Cassandra atau Dynamo & Sebaran rata, dan node baru hanya mengambil sebagian kecil data & Penyeimbangan otomatis lebih baik, tetapi membutuhkan penyimpanan baru dan meninggalkan PostgreSQL serta transaksi \en{outbox} dari M1\\
+Satu PostgreSQL dengan \en{replica} di setiap node & Tidak ada pembagian, karena setiap node memegang semua data & Paling sederhana, tetapi langsung melanggar kriteria 1\\
+\bottomrule
+\end{longtable}
+
+\subsection{Batasan yang disadari}
+
+\begin{itemize}
+\item Jumlah shard tetap tiga. Menambah node menambah tempat salinan, tetapi tidak menambah jumlah shard.
+\item \texttt{synchronous\_mode\_strict} sengaja dimatikan. Ketika \en{replica} hilang, \en{primary} tetap menerima tulisan sendirian supaya sistem tetap tersedia, sehingga selama jendela itu hanya ada satu salinan.
+\item Baca lintas shard tidak memakai satu \en{snapshot} global. Setiap shard dibaca dengan \en{read committed} sendiri-sendiri, sehingga data yang masuk di tengah pembacaan bisa terlihat di satu shard tetapi belum di shard lain.
+\item \texttt{bnpb.hazard-events.v1} menyimpan event tujuh hari terakhir di ketiga broker. Topik ini adalah log sementara untuk \en{consumer}, bukan penyimpanan HazardEvent, dan katalog historis tidak melewatinya.
+\end{itemize}
+
+\subsection{Bukti per kriteria}
+
+\begin{longtable}{P{0.25\linewidth}P{0.4\linewidth}P{0.25\linewidth}}
+\toprule
+Kriteria & Bukti & Status\\
+\midrule
+\endhead
+1. Katalog dimuat tanpa satu node memegang semua data & Jumlah baris per shard dan lokasi beberapa HazardEvent dari Audit API & Menunggu uji tiga node\\
+2. Ketidakmerataan dan lonjakan & Metrik \texttt{bnpb\_shard\_hazard\_rows} dan beban tiap node saat katalog dimuat dan saat lonjakan & Menunggu uji tiga node\\
+3. Baca lintas shard & Jawaban \texttt{/v1/hazards} gabungan ketiga shard dan jawaban \texttt{partial} saat shard dimatikan & Gabungan ketiga shard teramati di cluster dua node (\bukti{m2-2026-11-07/README.md}). Jawaban \texttt{partial} menunggu uji tiga node\\
+4. Node dimatikan dan datanya dihapus & Checksum Audit API sebelum dan sesudah, dibandingkan dengan checksum asisten & Menunggu uji tiga node\\
+5. Node baru ikut menanggung data & Penempatan shard sebelum dan sesudah \texttt{replace-node.sh} & Menunggu uji tiga node\\
+6. Tahan kehilangan node berikutnya & Ulangi kriteria 4 pada node lain & Menunggu uji tiga node\\
+7. Dashboard analitik & Tangkapan layar dashboard, termasuk penanda belum lengkap & Menunggu dashboard\\
+\bottomrule
+\end{longtable}
+
+\pending{Isi kolom bukti dengan tangkapan layar, log, dan hasil ukur dari uji tiga node.}
+
+\subsection{Jawaban butir laporan}
+
+\textbf{1. Persoalan dan konsepnya.} Persoalan P1 adalah \en{data partitioning} untuk membagi data, \en{replication} untuk menahan kehilangan node, \en{data skew} untuk data yang tidak merata, dan \en{partial availability} untuk menjawab ketika sebagian data tidak terjangkau.
+
+\textbf{2. Mekanisme dan perubahannya saat node datang dan pergi.} Lokasi data ditentukan dua tahap. Tahap pertama memetakan \texttt{hazard\_id} ke shard dengan \en{hash} yang tetap. Tahap kedua memetakan shard ke dua node lewat \texttt{placement.txt}. Saat node pergi, tahap pertama tidak berubah dan setiap shard yang terkena tetap dilayani salinan yang tersisa. Saat node datang, hanya tahap kedua yang berubah, lalu Patroni menyalin shard ke node baru.
+
+\textbf{3. Perbandingan alternatif.} Partisi menurut wilayah membuat lonjakan gempa di satu wilayah menumpuk di satu shard, sedangkan \en{hash} menyebarnya hampir rata. \en{Consistent hashing} juga menyebar rata dan lebih luwes saat node bertambah, tetapi membutuhkan penyimpanan baru. Rincian ada pada tabel alternatif di atas.
+
+\textbf{4. Jaminan konsistensi per endpoint.}
+
+\begin{longtable}{P{0.24\linewidth}P{0.33\linewidth}P{0.33\linewidth}}
+\toprule
+Endpoint & Kondisi normal & Saat satu node hilang\\
+\midrule
+\endhead
+\texttt{GET /v1/hazards} & Setiap shard dibaca dari \en{primary} dengan \en{read committed}. Data baru terlihat setelah diproses pekerja \en{ingest}, sehingga konsistensinya \en{eventual} terhadap waktu masuk & Shard yang \en{primary}-nya hilang dibaca dari \en{replica}. Karena replikasi sinkron, \en{replica} memuat semua transaksi yang sudah di-\en{commit}. Bila kedua salinan hilang, jawaban ditandai \texttt{partial}\\
+\texttt{GET /v1/hazards/\{id\}} & Dibaca dari shard pemilik dengan \en{read committed} & Dibaca dari \en{replica}. Bila kedua salinan hilang, jawaban 503 \texttt{unit\_unavailable}\\
+Audit API \texttt{events}, \texttt{checksum}, \texttt{location} & Sama dengan daftar, dihitung dari semua shard & Ditandai \texttt{partial} bila ada shard yang tidak terjangkau, sehingga pemeriksa tahu angka itu belum lengkap\\
+\texttt{GET} \nolinkurl{/internal/analytics/summary} & Hitungan langsung dari semua shard tanpa \en{cache}, sehingga sama dengan Audit API & Angka hanya dari shard yang terjangkau dan ditandai \texttt{partial}\\
+\texttt{POST /field-reports} & Dibalas 202 setelah Kafka menerima pesan, lalu disimpan pekerja \en{ingest} & Tetap dibalas 202 selama Kafka punya dua replika \en{in-sync}, dan disimpan setelah shard pemilik pulih\\
+\bottomrule
+\end{longtable}
+
+Alasannya, sistem memilih tetap menjawab dengan penanda yang jujur daripada menolak permintaan. Klien yang butuh angka lengkap, misalnya pemeriksa Audit, dapat mengulang setelah \texttt{partial} kembali \texttt{false}.
+
+\textbf{5. Angka dashboard analitik.} Dashboard analitik tidak membaca shard secara langsung. Aggregator menjalankan \texttt{GROUP BY} jenis bahaya di setiap shard lalu menjumlahkannya tanpa \en{cache}, sehingga angkanya sama dengan hitungan dari Audit API. Tsunami dihitung tersendiri sebagai gempa yang punya peringatan tsunami dan tidak ditambahkan ke total. Bila sebuah shard tidak terjangkau, angka hanya berasal dari shard yang terjangkau, jawaban membawa \texttt{partial} dan \texttt{unavailable\_units}, dan dashboard wajib menampilkan penanda belum lengkap.
+
+\coderef{docs/api/analytics.md}

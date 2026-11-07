@@ -1,0 +1,31 @@
+@startuml
+!include ../../laporan/diagrams/theme.puml
+skinparam defaultFontSize 14
+participant "Aggregator A\n(leader lama)" as a
+participant "Kafka\nconsumer group\nbnpb-poll-leader" as group
+participant "Kafka\ntransaction\ncoordinator" as tx
+participant "Aggregator B" as b
+participant "BMKG" as bmkg
+
+group Kondisi normal
+  group -> a : partisi sumber BMKG\ndiberikan ke A
+  a -> tx : InitProducerID(bnpb-poller-BMKG)\nepoch 7
+  a -> tx : tulis klaim claim:BMKG, tunggu ACK
+  a -> bmkg : fetch sejak posisi terakhir dikurangi POLL_OVERLAP
+  a -> tx : tulis hasil ke ingest.raw.v1 lalu commit
+end
+
+== A membeku (VM di-pause) lebih lama dari LEADER_SESSION_TIMEOUT 10 s ==
+
+group -> b : rebalance, partisi BMKG\npindah ke B
+b -> tx : InitProducerID(bnpb-poller-BMKG)\nepoch naik menjadi 8
+note right of tx : Transaksi epoch 7 yang belum selesai\ndibatalkan oleh koordinator
+b -> tx : tulis klaim claim:BMKG, tunggu ACK
+b -> bmkg : fetch, lalu commit hasil
+
+== A bangun kembali ==
+
+a -> tx : lanjut menulis dengan epoch 7
+tx -[#B03A2E]-> a : ProducerFenced
+note over a : A berhenti menjadi leader tanpa\nmenyimpan apa pun. Karena klaim ditulis\nsebelum fetch, A tidak sempat memanggil\nBMKG setelah tertolak.
+@enduml

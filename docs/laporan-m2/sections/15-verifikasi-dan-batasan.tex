@@ -1,0 +1,23 @@
+% !TeX root = ../main.tex
+\section{Verifikasi dan Batasan}
+\label{sec:verifikasi}
+
+\subsection{Pengujian otomatis}
+
+Setiap perubahan diuji di CI sebelum digabung. CI menjalankan tes unit dan \texttt{go vet} untuk semua \en{module}, tes \en{race} untuk kode yang memakai \en{goroutine}, pemeriksaan manifest terhadap Lampiran B dan kontrak Tester Agent, pemindaian rahasia dengan gitleaks, lalu menjalankan seluruh sistem di Compose untuk suite \texttt{scripts/check}. CI juga menjalankan \texttt{PREPARE} untuk setiap \en{statement} SQL Aggregator pada skema hasil migrasi, karena tiruan penyimpanan tidak bisa menangkap tipe parameter yang ditebak PostgreSQL dengan dua cara.
+
+\coderef{.github/workflows/ci.yml}
+
+\subsection{Pengujian pada cluster}
+
+Percobaan pertama di k3s dijalankan pada dua node pada 7 November 2026. Deploy satu perintah berhasil, data mengalir ke ketiga shard, dan \en{rolling update} Client API dan Aggregator yang diikuti \texttt{kubectl rollout undo} berjalan tanpa permintaan gagal. Percobaan itu juga menemukan empat \en{bug} yang hanya muncul di Kubernetes dan sudah diperbaiki (\bukti{m2-2026-11-07/README.md}).
+
+\pending{Ringkas hasil uji tiga node, \en{load test}, dan latihan Tester Agent di sini, lalu lampirkan hasil auditor skenario ujian setelah bahan ujian dibagikan asisten.}
+
+\subsection{Batasan keseluruhan}
+
+\begin{itemize}
+\item Redis, Auth Service, dan Notifier masing-masing satu instance di node-a. Kehilangan node-a menghentikan login baru dan peringatan sampai node itu kembali. Spesifikasi hanya mewajibkan skenario mati pada node \en{worker}, dan hal ini dinyatakan sebagai batasan.
+\item Tiga VM tidak muat di satu laptop, sehingga cluster membutuhkan dua laptop. k6 berjalan di laptop kedua bersama node-c, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya.
+\item Sistem belum memakai TLS internal dan autentikasi Kafka.
+\end{itemize}

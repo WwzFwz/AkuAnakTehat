@@ -1,0 +1,47 @@
+% !TeX root = ../main.tex
+\section{Teknologi dan Asumsi}
+\label{sec:teknologi}
+
+\subsection{Teknologi terpilih}
+
+Milestone 2 adalah lanjutan langsung M1, sehingga Go, PostgreSQL, Redis, dan Kafka tetap dipakai. Teknologi baru hanya ditambahkan bila problem M2 membutuhkannya.
+
+\begin{tabularx}{\linewidth}{P{0.24\linewidth}Y}
+\toprule
+Teknologi & Penggunaan dan alasan\\
+\midrule
+Go 1.24.2 & Tetap dari M1. Setiap layanan punya \en{module} sendiri supaya bisa dibangun terpisah, termasuk layanan baru\\
+k3s v1.31.6 & Kubernetes ringan yang diwajibkan M2 dan cukup hemat memori untuk VM laptop\\
+VirtualBox 7.2 & Node dengan kernel terpisah, yang bisa dijalankan di dua laptop Windows milik kelompok\\
+PostgreSQL 16 dengan Spilo dan Patroni & Tiga shard dengan \en{primary} dan \en{replica}. Patroni dipilih karena nama label perannya bisa diatur, sehingga label \texttt{role=store} yang dibaca Tester Agent tetap utuh selama \en{failover}\\
+Apache Kafka 3.9.1 (KRaft) dan franz-go & Tiga broker dengan \en{replication factor} 3. Transaksi Kafka sekaligus menjadi \en{fencing token} untuk \en{leader} polling\\
+Redis 7.4.2 & Sesi \en{refresh token}, satu instance di node-a seperti M1\\
+Traefik 3.3 & Titik masuk yang dipasang sendiri di namespace aplikasi, karena k3s dipasang tanpa Traefik bawaan\\
+SQLite melalui modernc & State fire-processor dan \en{view} setiap \en{consumer}\\
+Prometheus, Grafana, Jaeger & Metrik, \en{alert}, dan \en{trace} lintas layanan lewat OpenTelemetry\\
+Kustomize & Manifest dengan overlay \texttt{dev} dan \texttt{demo}\\
+k6 0.57.0 & \en{Load test} native dari luar pod aplikasi\\
+\bottomrule
+\end{tabularx}
+
+Sistem belum memakai TLS internal maupun autentikasi Kafka. Hal ini dinyatakan sebagai batasan seperti pada M1, karena M2 tidak memintanya dan NetworkPolicy sudah membatasi jalur akses ke setiap komponen.
+
+\subsection{Asumsi}
+
+Kelompok tidak menunggu jawaban asisten untuk setiap pertanyaan. Asumsi berikut dipilih karena paling konsisten dengan M1 selama tidak dibantah M2.
+
+\begin{longtable}{P{0.3\linewidth}P{0.62\linewidth}}
+\toprule
+Pertanyaan & Asumsi dan dasarnya\\
+\midrule
+\endhead
+Bagaimana tsunami dihitung di dashboard? & Tsunami adalah HazardEvent \texttt{SEISMIC} yang \texttt{attributes.tsunami\_warnings}-nya terisi. Angkanya ditampilkan tersendiri sebagai bagian dari gempa dan tidak menambah total, karena M1 menyimpan peringatan tsunami di dalam event gempa\\
+Bagaimana kebakaran yang menyusut di bawah dua deteksi? & HazardEvent tetap ada di Audit API dan diperbarui dengan \texttt{attributes.fire\_status} bernilai \texttt{shrunk} atau \texttt{retracted}, karena M1 tidak punya jalur hapus HazardEvent\\
+Apakah laporan lapangan menjadi HazardEvent? & Tidak. Laporan disimpan di tabel sendiri, karena M2 hanya menambah \en{source} \texttt{SATELIT} dan \texttt{SENSOR\_PANTAI}\\
+Bagaimana Tester Agent memanggil admin \en{mock}? & Di cluster demo endpoint admin tidak meminta \texttt{X-Admin-Key} dan hanya terjangkau lewat NetworkPolicy, karena Tester Agent tidak bisa membaca Secret. Endpoint data tetap memeriksa kredensial\\
+Bagaimana sebelum token Audit dibagikan? & Sistem memakai token buatan sendiri di Secret, lalu menggantinya dengan token asisten tanpa mengubah kode\\
+Bagaimana sebelum katalog gempa dibagikan? & Sistem memakai katalog sintetis yang sengaja menumpuk di satu wilayah, dan pemetaan format hanya berada di pemuat katalog\\
+Bagaimana kontrak Sensor Pantai? & Dokumen kontrak dasar belum diterima, sehingga kontrak disimpulkan dari \en{image} dan ambang validasinya dapat diatur lewat konfigurasi\\
+Bagaimana event kritis yang melanggar kontrak? & Event itu disisihkan beserta alasannya dan tidak dikirim, sehingga tidak dihitung sebagai event kritis saat rekonsiliasi\\
+\bottomrule
+\end{longtable}

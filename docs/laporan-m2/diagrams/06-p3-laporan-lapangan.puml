@@ -1,0 +1,29 @@
+@startuml
+!include ../../laporan/diagrams/theme.puml
+skinparam defaultFontSize 14
+actor "Tim Lapangan\nfield-cli" as cli
+participant "Client API" as api
+participant "Kafka\nfield-reports.v1" as kafka
+participant "Aggregator\n(pekerja ingest)" as ingest
+database "Shard pemilik\nreport_id" as shard
+
+cli -> cli : buat report_id (UUID) dan simpan lokal
+cli -> api : POST /field-reports\nJWT field-report:write
+api -> kafka : produce, acks=all
+alt Kafka menerima
+  kafka --> api : ACK dari replika in-sync
+  api --> cli : 202 Accepted
+else Kafka tidak menerima
+  api --> cli : 503 dengan Retry-After\n(tidak pernah 202 palsu)
+end
+note over cli, api : Bila balasan hilang, CLI mengirim ulang\ndengan report_id yang sama
+kafka -> ingest : pesan laporan (read_committed)
+ingest -> shard : INSERT ... ON CONFLICT (report_id) DO NOTHING
+alt baris baru
+  shard --> ingest : tersimpan
+else report_id sudah ada
+  ingest -> shard : bandingkan hash isi
+  note right : isi sama berarti duplicate,\nisi berbeda berarti conflict\ndan salinan pertama dipertahankan
+end
+ingest -> kafka : commit offset setelah tersimpan
+@enduml

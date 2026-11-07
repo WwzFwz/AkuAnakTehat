@@ -1,0 +1,53 @@
+% !TeX root = ../main.tex
+\section{Arsitektur}
+\label{sec:arsitektur}
+
+\diagram{01-arsitektur}{Arsitektur logis sistem M2. Garis penuh berarti data berjalan searah panah, dua kepala panah berarti data berjalan dua arah, dan garis putus-putus berarti permintaan yang jawabannya kembali lewat jalur yang sama.}{fig:arsitektur}
+
+Perubahan terbesar dari M1 ada pada jalur tulis. Pada M1, poller Aggregator langsung menulis ke satu PostgreSQL. Pada M2, semua data yang masuk ditulis ke Kafka lebih dulu, lalu pekerja \en{ingest} Aggregator menyimpannya ke salah satu dari tiga shard PostgreSQL. Dengan cara ini polling, Feed Satelit, Sensor Pantai, dan laporan lapangan memakai satu jalur tulis yang sama, dan data tetap diterima walaupun sebuah shard sedang \en{failover}.
+
+\subsection{Empat alur data}
+
+Sistem memisahkan empat alur supaya kegagalan di satu alur tidak langsung menghambat alur lain.
+
+\begin{enumerate}
+\item \textbf{Pengambilan data.} Semua instance Aggregator bergabung ke satu \en{consumer group} Kafka, dan hanya \en{leader} tiap sumber yang melakukan \en{polling}. Hasil polling ditulis dalam satu transaksi Kafka, sehingga \en{leader} lama yang bangun kembali ditolak oleh broker. feed-connector membaca Feed Satelit, sensor-adapter mengisolasi Sensor Pantai, dan skrip pemuat katalog menulis katalog gempa historis.
+\item \textbf{Penyimpanan.} Pekerja \en{ingest} membaca topik mentah dengan isolasi \en{read committed}, lalu memilih shard dari \en{hash} \texttt{hazard\_id}. Pesan yang gagal diproses disimpan utuh di tabel \texttt{unprocessed}.
+\item \textbf{Pembacaan.} Klien memperoleh JWT dari Auth Service, lalu mengakses Client API lewat Traefik. Aggregator membaca semua shard secara paralel dan menggabungkan hasilnya. Shard yang tidak terjangkau dilaporkan lewat \texttt{partial} dan \texttt{unavailable\_units}.
+\item \textbf{Distribusi dan peringatan.} Relay mengirim isi \en{outbox} tiap shard ke \nolinkurl{bnpb.hazard-events.v1}. Event kritis Sensor Pantai melewati \nolinkurl{bnpb.coastal.critical.v1} langsung ke Notifier, lalu dikirim lewat SSE ke CLI Tim Lapangan dengan tanda terima, sehingga peringatan tetap berjalan ketika shard sedang \en{failover}.
+\end{enumerate}
+
+\subsection{Komponen}
+
+Tabel berikut menandai komponen yang baru, yang diubah, dan yang tetap dari M1.
+
+\begin{longtable}{P{0.2\linewidth}P{0.1\linewidth}P{0.4\linewidth}P{0.18\linewidth}}
+\toprule
+Komponen & Status & Tanggung jawab di M2 & Penyimpanan\\
+\midrule
+\endhead
+Aggregator & Diubah & \en{Leader election} per sumber, \en{polling}, pekerja \en{ingest}, baca lintas shard, relay \en{outbox} per shard, Audit API, pesan gagal, dan endpoint agregasi & Pemilik tiga shard PostgreSQL\\
+PostgreSQL & Diubah & Tiga shard yang masing-masing punya satu \en{primary} dan satu \en{replica}, diatur Patroni & Disk node lewat \en{local-path}\\
+Kafka & Diubah & Tiga broker KRaft dengan \en{replication factor} 3, menjadi jalur tulis dan sekaligus pengaman \en{leader} & Disk node\\
+Client API & Diubah & JWT, \en{scope}, proyeksi, \texttt{POST /field-reports}, rute BNPB Internal Ops, dan penanda \texttt{partial}. Jumlah instance diatur \en{autoscaler} & Tidak persisten\\
+Auth Service & Tetap & \en{Access token} dan rotasi \en{refresh token}, dengan \en{scope} baru untuk laporan, peringatan, dan Ops & Pemilik Redis\\
+BMKG Mock & Tetap & Gempa dan peringatan tsunami sintetis & Memori\\
+PVMBG Mock & Diubah & Ditambah mode perubahan skema dan pesan rusak untuk P3 & Memori\\
+feed-connector & Baru & Membaca Feed Satelit lewat SSE tanpa celah \en{offset} dan menulisnya ke Kafka & \en{Offset} di Kafka\\
+fire-processor & Baru & Membentuk kebakaran dari deteksi titik panas berdasarkan waktu kejadian dengan \en{watermark} & SQLite sendiri\\
+sensor-adapter & Baru & Memeriksa kontrak data Sensor Pantai di balik \en{circuit breaker}, lalu memisahkan event kritis & Tidak persisten\\
+Sensor Pantai & Baru & \en{Image} dari asisten yang dijalankan tanpa diubah & Milik \en{image}\\
+Notifier & Diubah & Jalur kritis, SSE ke Tim Lapangan, tanda terima, dan deduplikasi & SQLite sendiri\\
+Dashboard Updater, Pemda Portal & Tetap & \en{Consumer} \texttt{bnpb.hazard-events.v1} yang membangun \en{view} sendiri & SQLite sendiri\\
+analytics-dashboard & Baru & Halaman agregasi HazardEvent per jenis bahaya & Tidak persisten\\
+Traefik & Baru & Titik masuk publik dan rute internal Aggregator & Tidak persisten\\
+\bottomrule
+\end{longtable}
+
+\pending{Status analytics-dashboard dan kelas prioritas Client API diperbarui setelah bagian tersebut selesai.}
+
+\subsection{Kepemilikan penyimpanan}
+
+Setiap penyimpanan dimiliki tepat satu layanan, sesuai aturan M1 yang tetap berlaku. Pada M2 aturan ini ditegakkan oleh platform melalui NetworkPolicy, sehingga komponen lain secara teknis tidak bisa terhubung ke penyimpanan yang bukan miliknya. Misalnya, hanya pod Aggregator dan Patroni yang boleh membuka port 5432 shard, dan hanya Auth Service yang boleh membuka port Redis. Dashboard analitik dan fire-processor tidak membaca shard secara langsung, karena data harus diminta lewat API pemiliknya.
+
+\coderef{deploy/base/platform/network-policies.yaml}

@@ -1,0 +1,19 @@
+% !TeX root = ../main.tex
+\section{Menjalankan Sistem}
+\label{sec:menjalankan}
+
+Langkah lengkap dari kondisi awal, daftar variabel konfigurasi, dan perintah untuk memicu setiap skenario pengujian ada di README utama repositori. Bagian ini meringkas urutannya.
+
+\begin{enumerate}
+\item Buat kredensial lokal dengan \texttt{sh scripts/secrets/generate.sh}. Hasilnya berada di folder \texttt{env/} yang diabaikan Git, sehingga tidak ada kredensial di repositori.
+\item Bangun semua \en{image} dan simpan dalam satu arsip dengan \texttt{sh} \nolinkurl{scripts/deploy/build-images.sh} \texttt{save bnpb-images.tar}.
+\item Sambungkan kedua laptop ke satu \en{hotspot}, lalu buat VM di masing-masing laptop dengan \nolinkurl{scripts/cluster/create-vms.ps1} beserta opsi \texttt{-Bridge} dan \texttt{-Addresses}.
+\item Pasang \en{control plane} di node-a dengan \texttt{install-k3s.sh}, lalu gabungkan node-b dan node-c dengan \texttt{join-node.sh}.
+\item Impor arsip \en{image} ke setiap node dengan \texttt{k3s ctr images import}.
+\item Jalankan \texttt{sh scripts/deploy/deploy.sh demo}. Skrip ini membuat Secret dari \texttt{env/}, memeriksa manifest terhadap Lampiran B, menunggu Kafka, shard, dan migrasi siap, lalu memasang Tester Agent dengan manifest resminya.
+\item Muat katalog gempa historis dengan \texttt{sh scripts/deploy/load-catalog.sh}.
+\end{enumerate}
+
+Titik masuk publik adalah \texttt{http://<alamat-node>:30080} pada node mana pun. Untuk pengembangan di satu mesin, seluruh sistem juga bisa dijalankan dengan Docker Compose, yang memakai tiga shard dan satu broker sehingga tidak dipakai untuk membuktikan kehilangan node.
+
+\coderef{scripts/deploy/deploy.sh}

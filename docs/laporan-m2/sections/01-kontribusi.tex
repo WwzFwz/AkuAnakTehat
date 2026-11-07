@@ -1,0 +1,17 @@
+% !TeX root = ../main.tex
+\section*{Kontribusi Anggota}
+\addcontentsline{toc}{section}{Kontribusi Anggota}
+Tabel berikut menjelaskan kontribusi setiap anggota berdasarkan komponen sistem dan tanggung jawab yang dikerjakan pada Milestone 2.
+
+\begin{tabularx}{\linewidth}{P{0.2\linewidth}YY}
+\toprule
+Aspek & Dzaky Aurelia Fawwaz (13523065) & Muhammad Alfansya (13523005)\\
+\midrule
+Perancangan & Merancang arsitektur M2 dan mekanisme penyelesaian P1 sampai P5, termasuk kontrak antarlayanan di \texttt{docs/api}. & Membantu memverifikasi kesesuaian rancangan dengan spesifikasi.\\
+Implementasi & Platform Kubernetes, manifest, dan deploy satu perintah; VM dan skrip cluster; shard PostgreSQL dengan Patroni; Aggregator yang mencakup \en{leader election}, \en{fencing}, jalur \en{ingest}, baca lintas shard, Audit API, dan pesan gagal; Client API untuk laporan lapangan dan rute Ops; mode baru PVMBG Mock; feed-connector, fire-processor, sensor-adapter, dan jalur kritis Notifier; \en{autoscaler} Client API. & Observabilitas dengan Prometheus, Grafana, dan Jaeger; dashboard analitik; kelas prioritas Client API; CLI Tim Lapangan; skenario k6 10.000 VU; skrip \en{game day} dan \en{runbook}.\\
+Penulisan laporan & \DzakyWriting & \AlfanWriting\\
+\bottomrule
+\end{tabularx}
+
+\pending{Pastikan pembagian ini sesuai dengan pekerjaan akhir kedua anggota sebelum laporan dikumpulkan.}
+\clearpage

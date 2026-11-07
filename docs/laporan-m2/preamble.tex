@@ -1,0 +1,57 @@
+% TeX root = main.tex
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[bahasa]{babel}
+\usepackage[margin=25mm,headheight=15pt]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx,booktabs,tabularx,longtable,array}
+\usepackage[table]{xcolor}
+\usepackage{amsmath,enumitem,float,fancyhdr,titlesec,listings}
+\usepackage{xurl}
+\usepackage[section]{placeins}
+\usepackage{needspace,etoolbox}
+\pretocmd{\section}{\Needspace{6\baselineskip}}{}{}
+
+\definecolor{Navy}{HTML}{17324D}
+\definecolor{Teal}{HTML}{087F8C}
+\definecolor{Pale}{HTML}{F0F5F8}
+\definecolor{Muted}{HTML}{566573}
+
+\usepackage[colorlinks=true,linkcolor=Navy,urlcolor=Teal,citecolor=Teal,bookmarksnumbered=true]{hyperref}
+\hypersetup{pdftitle={IF4031 M2 - AkuAnakTehat},pdfauthor={Dzaky Aurelia Fawwaz; Muhammad Alfansya}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.18}
+\setlist{itemsep=2pt,topsep=4pt,leftmargin=*}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\titleformat{\section}{\Large\bfseries\color{Navy}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries\color{Navy}}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{Teal}}{\thesubsubsection}{0.7em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small IF4031\quad Milestone 2}
+\fancyhead[R]{\small AkuAnakTehat}
+\fancyfoot[L]{\scriptsize Platform Koordinasi Kebencanaan BNPB}
+\fancyfoot[R]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\raggedbottom
+
+\lstdefinelanguage{Golang}{morekeywords={func,return,if,else,for,range,var,const,type,struct,map,select,case,default,go,defer,package,import,nil,true,false,continue},sensitive=true,morecomment=[l]{//},morestring=[b]"}
+\lstset{basicstyle=\fontsize{8}{10}\selectfont\ttfamily,keywordstyle=\color{Navy}\bfseries,commentstyle=\color{Muted},stringstyle=\color{Teal},breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,frame=single,rulecolor=\color{Navy!25},backgroundcolor=\color{Pale},numbers=left,numberstyle=\tiny\color{Muted},numbersep=6pt,xleftmargin=24pt,framexleftmargin=20pt,captionpos=b,tabsize=2}
+
+% Istilah yang lazim dipakai dalam bahasa Inggris ditulis miring, misalnya \en{leader election}.
+\newcommand{\en}[1]{\textit{#1}}
+% Rujukan ke kode dan bukti pada revisi yang dinilai.
+\newcommand{\codepath}[1]{\href{\RepoURL/blob/\CodeRevision/#1}{\nolinkurl{#1}}}
+\newcommand{\bukti}[1]{\codepath{docs/evidence/#1}}
+\newcommand{\coderef}[1]{\par{\footnotesize Implementasi terkait terdapat pada \codepath{#1}.}\par}
+% Kotak ringkasan di awal setiap problem.
+\newcommand{\ringkasan}[1]{\par\smallskip\noindent\fcolorbox{Navy!30}{Pale}{\parbox{0.95\linewidth}{\raggedright #1}}\par\smallskip}
+% Penanda bagian yang masih menunggu bukti atau keputusan. Cari \pending sebelum mengumpulkan.
+\newcommand{\pending}[1]{\par\smallskip\noindent\fcolorbox{orange!60!black}{orange!7}{\parbox{0.93\linewidth}{\raggedright\textbf{Perlu dilengkapi.} #1}}\par\smallskip}
+\newcommand{\diagram}[3]{\begin{figure}[htbp]\centering\includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{assets/figures/#1.pdf}\caption{#2}\label{#3}\end{figure}}

@@ -1,0 +1,17 @@
+% !TeX root = ../main.tex
+\section{Indeks Bukti}
+\label{app:bukti}
+
+Semua bukti disimpan di \texttt{docs/evidence} pada revisi yang dinilai, sehingga setiap klaim di laporan dapat ditelusuri.
+
+\begin{longtable}{P{0.42\linewidth}P{0.5\linewidth}}
+\toprule
+Lokasi & Isi\\
+\midrule
+\endhead
+\bukti{m2-2026-11-07/README.md} & Percobaan pertama k3s dua node, pemakaian memori, \en{rolling update} sebelum dan sesudah \texttt{preStop}, serta node-b yang berhenti karena memori host habis\\
+\bukti{m2-streams-2026-11-07/README.md} & Uji layanan stream di Compose dan di k3s, serta perbandingan referensi P4\\
+\bottomrule
+\end{longtable}
+
+\pending{Tambahkan folder bukti uji tiga node, \en{load test}, latihan Tester Agent, dan hasil auditor.}

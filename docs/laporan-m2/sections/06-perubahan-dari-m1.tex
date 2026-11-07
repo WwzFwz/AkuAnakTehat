@@ -1,0 +1,45 @@
+% !TeX root = ../main.tex
+\section{Perubahan dari M1}
+\label{sec:perubahan}
+
+Setiap keputusan M1 ditinjau ulang terhadap kebutuhan M2. Tabel berikut mencatat keputusan yang dipertahankan, diubah, atau dibatalkan beserta alasannya.
+
+\begin{longtable}{P{0.21\linewidth}P{0.17\linewidth}P{0.24\linewidth}P{0.25\linewidth}}
+\toprule
+Keputusan M1 & Status & Keputusan M2 & Alasan\\
+\midrule
+\endhead
+Go dengan \en{module} per layanan & Dipertahankan & Tetap, termasuk layanan baru & Aturan M1 poin 1 tetap berlaku, dan kontrak disalin ke setiap \en{module}\\
+PostgreSQL dengan atribut JSONB & Dipertahankan & Tetap di setiap shard & Field baru tetap tidak membutuhkan migrasi\\
+\en{Tolerant reader} untuk field tambahan & Dipertahankan & Tetap, sedangkan perubahan yang tidak kompatibel kini ditahan di \texttt{unprocessed} & Perubahan aditif aman, dan P3 menuntut kebijakan yang tertulis\\
+\en{Transactional outbox} & Dipertahankan & Satu \en{outbox} dan satu relay aktif per shard & HazardEvent dan event-nya tetap berubah secara atomik\\
+Kafka dengan \en{consumer group} terpisah & Dipertahankan & Tetap & \en{Replay} dan \en{subscriber} baru sudah terbukti di M1\\
+JWT Ed25519, \en{scope}, proyeksi, dan rotasi \en{refresh token} & Dipertahankan & Tetap dengan tambahan \en{scope} & Verifikasi lokal menjaga Redis di luar jalur baca\\
+Klien membaca dari penyimpanan & Dipertahankan & Tetap, dengan \en{replica} sebagai cadangan baca & Sumber yang lambat tetap tidak menahan permintaan\\
+Tanpa TLS internal dan autentikasi Kafka & Dipertahankan & Tetap sebagai batasan & Tidak diminta M2, dan NetworkPolicy membatasi akses\\
+\en{Cache} ditunda & Dipertahankan & \en{Micro-cache} hanya dipasang bila pengukuran membutuhkannya & Kerumitan baru ditambah setelah terbukti perlu\\
+Docker Compose di satu host & Diubah & k3s dengan tiga node, dan Compose hanya untuk pengembangan dan CI & M2 mewajibkan Kubernetes\\
+Satu PostgreSQL & Diubah & Tiga shard dengan \en{primary} dan \en{replica} & P1 melarang satu node menyimpan seluruh data\\
+Poller menulis langsung ke PostgreSQL & Diubah & \en{Leader} menulis ke Kafka, lalu pekerja \en{ingest} menyimpan & Satu jalur tulis dengan \en{fencing}, dan data tetap diterima saat shard \en{failover}\\
+\texttt{hazard\_id} berupa UUID acak & Diubah & UUIDv5 dari \texttt{source} dan \texttt{source\_ref\_id} & Proses ulang menghasilkan ID yang sama, dan lokasi shard bisa dihitung dari ID\\
+Posisi polling dari jam lokal Aggregator & Diubah & Dari header \texttt{Date} respons sumber & Jam node yang bergeser pada P2 bisa menciptakan celah data\\
+Transaksi \en{serializable} per record & Diubah & Transaksi \en{read committed} per record, dengan penguncian baris \texttt{SELECT ... FOR UPDATE}, kunci unik, dan perbandingan versi & Penulis yang bersamaan pada HazardEvent yang sama diurutkan oleh kunci baris, sehingga isolasi yang lebih ringan sudah cukup\\
+Migrasi saat aplikasi mulai & Diubah & \en{Job} migrasi terpisah untuk ketiga shard & Aman untuk \en{rolling update} dan banyak instance\\
+Kafka satu broker dengan satu partisi & Diubah & Tiga broker dengan \en{replication factor} 3 dan beberapa partisi & Kehilangan satu node tidak boleh menghentikan aliran data\\
+Redis tanpa penempatan khusus & Diubah & Satu Redis dikunci di node-a & Lebih hemat daripada Sentinel, dan node-a bukan sasaran wajib skenario mati\\
+Tabel \en{quarantine} & Diubah & Tabel \texttt{unprocessed} dengan payload BYTEA, status, dan jumlah percobaan & P3 menuntut pesan tersimpan utuh dan bisa diproses ulang\\
+\en{Circuit breaker} dengan jeda tetap 10 detik & Diubah & \en{Half-open} dengan satu \en{probe} dan \en{jitter} & Permintaan ke Sensor Pantai tidak boleh melonjak saat sensor pulih\\
+\en{Token bucket} per identitas & Diubah & Ditambah kelas prioritas dan slot cadangan & Media harus ditolak lebih dulu daripada Tim Lapangan\\
+Notifier berupa log & Diubah & SSE dari Notifier dengan tanda terima dan jalur prioritas & Nol event kritis hilang harus bisa dibuktikan\\
+Semua klien hanya membaca & Diubah & Tim Lapangan punya \texttt{POST /field-reports} & Kontrak baru pada M2\\
+Verifikasi JWT tanpa toleransi jam & Diubah & \en{Leeway} 60 detik dan \en{refresh} setelah 401 & Skenario jam bergeser kini sengaja diuji\\
+\en{Offset} \en{consumer} hanya di Kafka & Diubah & \en{Offset} ikut disimpan di SQLite & \en{View} bisa dibangun ulang ketika disk node hilang\\
+Asumsi satu host dan satu instance & Dibatalkan & Banyak node dan banyak instance & Bertentangan langsung dengan tujuan M2\\
+\en{Consumer} keluar lalu \en{restart} saat dependensi gagal & Dibatalkan & Jeda dengan \en{backoff} tanpa keluar dari proses & P3 melarang komponen \en{restart} terus-menerus\\
+Respons rusak menggagalkan satu \en{fetch} & Dibatalkan & Respons dipilah per record dan bagian yang rusak disimpan & P3 mewajibkan pesan tetap tersimpan dan pesan lain tetap diproses\\
+\bottomrule
+\end{longtable}
+
+Ringkasnya, 9 keputusan dipertahankan, 16 diubah, dan 3 dibatalkan.
+
+\pending{Tiga baris masih menunggu implementasi selesai, yaitu kelas prioritas Client API, \en{offset consumer} di SQLite, dan \en{exponential backoff} pada \en{circuit breaker}. Baris tersebut disesuaikan dengan keadaan akhir sebelum laporan dikumpulkan.}

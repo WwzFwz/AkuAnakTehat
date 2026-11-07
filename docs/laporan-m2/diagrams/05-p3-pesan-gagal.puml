@@ -1,0 +1,32 @@
+@startuml
+!include ../../laporan/diagrams/theme.puml
+skinparam defaultFontSize 14
+participant "Kafka\ningest.raw.v1" as raw
+participant "Aggregator\n(pekerja ingest)" as ingest
+database "Shard\npemilik" as shard
+database "Tabel\nunprocessed" as un
+actor "BNPB\nInternal Ops" as ops
+
+raw -> ingest : satu respons PVMBG\n(read_committed)
+ingest -> ingest : CheckReadable\nukuran, UTF-8, kedalaman, JSON utuh
+alt body rusak
+  ingest -> un : simpan byte asli, alasan truncated\natau invalid_utf8, status parked
+else body terbaca
+  loop setiap record
+    ingest -> ingest : decode dengan SCHEMA_ADAPTATIONS
+    alt cocok dengan skema
+      ingest -> shard : simpan HazardEvent dan outbox\ndalam satu transaksi
+    else field berganti nama atau tipe
+      ingest -> un : simpan record utuh, alasan\nschema_incompatible, status parked
+    else shard gagal sementara
+      ingest -> un : status retrying, dicoba ulang\ndengan backoff eksponensial
+    end
+  end
+end
+ingest -> raw : commit offset setelah semua record\ntersimpan atau tercatat
+== Setelah adaptasi skema ditinjau ==
+ops -> ingest : POST /v1/ops/unprocessed/reprocess
+ingest -> un : baca pesan parked, decode ulang
+ingest -> shard : simpan, kunci unik hazard_id\nmencegah HazardEvent ganda
+ingest -> un : tandai recovered
+@enduml
