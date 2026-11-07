@@ -141,3 +141,20 @@ Setiap siklus polling adalah satu transaksi Kafka dengan urutan berikut.
 ## Topik satelit dan pesisir
 
 Isi `bnpb.satellite.raw.v1` dan `bnpb.coastal.critical.v1` diatur pemilik feed-connector, fire-processor, sensor-adapter, dan Notifier. Header pada bagian ini tetap wajib, supaya latensi dan trace bisa diukur lintas layanan. feed-connector menulis satu kejadian SSE sebagai satu pesan, dengan offset feed di header `feed_offset` dan data SSE apa adanya sebagai value.
+
+### bnpb.satellite.raw.v1
+
+| Header | Isi |
+| --- | --- |
+| `message_id` | `feed:<offset>` |
+| `kind` | Nama kejadian SSE, yaitu `detection`, `update`, `retract`, atau `heartbeat` |
+| `source` | `SATELIT` |
+| `received_at` | Waktu konektor menerima kejadian itu |
+| `correlation_id` | `feed-<offset>` |
+| `feed_offset` | Offset feed, sama dengan `id` SSE |
+
+Setiap batch adalah satu transaksi Kafka dengan `transactional.id` `bnpb-feed-connector`. Posisi konektor tidak disimpan di tempat lain: saat mulai dan setiap menyambung ulang, konektor membaca `feed_offset` terbesar dari record yang sudah di-commit, lalu meminta feed mulai dari offset berikutnya dengan `Last-Event-ID`. Batch yang gagal di tengah dibatalkan dan dibaca ulang, sehingga tidak ada celah maupun ganda. Heartbeat ikut ditulis karena fire-processor memakainya untuk memajukan watermark saat satelit diam.
+
+### bnpb.coastal.critical.v1
+
+Value adalah HazardEvent COASTAL kanonik yang sama dengan pesan `canonical_hazard` sensor-adapter ke `bnpb.ingest.raw.v1`. Kuncinya `hazard_id`, `message_id` bernilai `critical:<hazard_id>`, dan `kind` bernilai `critical_alert`. sensor-adapter menunggu ACK topik ini sebelum mengirim data biasa dari halaman yang sama, jadi peringatan tidak pernah antre di belakang data biasa. Pembacanya adalah Notifier dengan group `bnpb-notifier-critical`, lihat [peringatan Tim Lapangan](alerts.md).

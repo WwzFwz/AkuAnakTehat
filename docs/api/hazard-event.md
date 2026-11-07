@@ -89,15 +89,40 @@ Dibentuk fire-processor dari deteksi VIIRS sesuai Definisi Kebakaran pada spesif
 | `max_confidence` | Confidence tertinggi dengan urutan `l` < `n` < `h` |
 | `total_frp_mw` | Jumlah FRP dalam MW, dibulatkan 2 desimal |
 | `detection_keys` | `satellite\|acq_date\|acq_time\|latitude\|longitude`, diurutkan menaik |
-| `fire_status` | `active`, `shrunk`, atau `retracted` |
+| `fire_status` | `active`, `shrunk`, `retracted`, atau `merged` |
+| `merged_into` | Hanya pada `merged`: `source_ref_id` kebakaran yang menyerapnya |
 
 `detection_keys` memakai teks token JSON dari feed apa adanya. Feed mengirim `acq_time`, `latitude`, dan `longitude` sebagai angka JSON, contohnya `"acq_time":7`, sehingga kuncinya berbentuk `N21|2026-11-14|7|0.91805|116.01947`. Token tidak boleh diubah ke float lalu dicetak ulang.
 
 Kebakaran yang tersisa kurang dari 2 deteksi tidak dihapus. Event-nya diperbarui dengan `fire_status` bernilai `shrunk` atau `retracted`, dan selisihnya dengan referensi asisten dijelaskan di laporan P4.
 
+Dua kebakaran yang tersambung oleh deteksi baru menjadi satu kebakaran. Kebakaran dengan deteksi tertua mempertahankan identitasnya, sedangkan yang lain tetap ada dengan `fire_status` bernilai `merged`, `detection_count` 0, dan `merged_into` berisi identitas penyerapnya. Dengan begitu satu kebakaran tetap berarti satu HazardEvent aktif dan tidak ada event yang dihapus.
+
+`source_ref_id` adalah `fire-` ditambah 12 karakter heksadesimal pertama SHA-256 atas `detection_keys` pembentuk kebakaran, yaitu deteksi yang dimilikinya saat pertama kali berjumlah 2, diurutkan dan dipisahkan newline. Bila hash itu sudah dipakai, ditambahkan baris `#1`, `#2`, dan seterusnya. Pemrosesan mengikuti urutan offset, jadi memproses ulang data yang sama menghasilkan identitas yang sama.
+
 ## COASTAL
 
-Bentuk atribut COASTAL ditetapkan setelah dokumen kontrak dasar Sensor Pantai diterima. Sampai saat itu, yang sudah tetap hanya `source=SENSOR_PANTAI`, `hazard_type=COASTAL`, dan rumus `hazard_id` di atas.
+Dibentuk sensor-adapter dari satu observasi Sensor Pantai yang lolos validasi kontrak. Field observasi di bawah disimpulkan dari API image Sensor Pantai karena dokumen kontrak dasarnya belum kami terima, jadi tabel ini dikoreksi bila dokumen itu berbeda.
+
+| Field | Isi |
+| --- | --- |
+| `source` | `SENSOR_PANTAI` |
+| `source_ref_id` | `station_id`, karakter `\|`, lalu `observed_at` persis seperti ditulis sensor. Observasi yang dikirim ulang menghasilkan HazardEvent yang sama |
+| `area_name` | `province` stasiun dari `GET /v1/stations`, atau nama stasiun bila provinsi kosong |
+| `latitude`, `longitude` | Koordinat stasiun |
+| `occurred_at` | `observed_at` dalam UTC |
+| `severity` | AWAS bila sensor menandai `critical`, SIAGA bila anomali muka laut ≥ 1,0 m atau tinggi gelombang ≥ 6,0 m, WASPADA bila ≥ 0,5 m atau ≥ 3,0 m, selain itu NORMAL |
+
+| Atribut | Isi |
+| --- | --- |
+| `observation_id` | ID observasi dari sensor |
+| `station_id`, `station_name` | Stasiun pengamat |
+| `sea_level_anomaly_m` | Anomali muka laut dalam meter |
+| `wave_height_m` | Tinggi gelombang dalam meter |
+| `quality` | Kualitas menurut sensor, salah satu nilai `SENSOR_QUALITIES` |
+| `critical` | Tanda kritis dari sensor. Event kritis juga dikirim ke `bnpb.coastal.critical.v1` |
+
+Observasi yang melanggar kontrak tidak menjadi HazardEvent. sensor-adapter mengirimnya sebagai `contract_violation` dengan byte asli dan alasan di header `violation_reason`, lalu Aggregator menyimpannya di `unprocessed`. Alasannya adalah `missing_field`, `wrong_type`, `out_of_range`, `unknown_station`, `future_observed_at`, `bad_quality`, `malformed_item`, `truncated_response`, atau `malformed_response`. Event kritis yang melanggar kontrak ikut disisihkan dan tidak dikirim ke Notifier.
 
 ## Pesan HazardEvent kanonik
 
