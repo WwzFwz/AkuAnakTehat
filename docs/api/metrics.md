@@ -84,7 +84,7 @@ Nama `shard` bernilai `shard-1` sampai `shard-3`, dan `unit` mengikuti [Audit AP
 | `bnpb_feed_latest_offset` | `latest_offset` dari `GET /v1/session`, dibaca tiap 15 detik. Selisihnya dengan `bnpb_feed_offset` adalah ketertinggalan konektor |
 | `bnpb_feed_reconnects_total` | `reason` bernilai `idle`, `gap`, `stream_ended`, `publish_failed`, `malformed`, `unauthorized`, `too_many_connections`, `bad_request`, `unavailable`, atau `read_failed` |
 | `bnpb_feed_gaps_total` | Offset yang datang melompat. Konektor lalu menyambung ulang dari offset yang hilang |
-| `bnpb_fire_watermark_lag_seconds` | `virtual_now` heartbeat feed dikurangi watermark, dalam detik waktu feed |
+| `bnpb_fire_watermark_lag_seconds` | `virtual_now` heartbeat feed dikurangi watermark, dalam detik waktu feed. Hanya informasi, karena heartbeat tidak memajukan watermark dan nilainya bisa negatif bila jam feed tertinggal dari waktu deteksi |
 | `bnpb_fire_late_detections_total` | Deteksi yang tiba di belakang watermark. Deteksi itu disimpan dengan status `late`, tidak dibuang |
 | `bnpb_fire_single_detections` | Deteksi yang ikut dihitung tetapi tidak terhubung ke deteksi lain, sesuai Definisi Kebakaran butir 5 |
 | `bnpb_fire_open_groups` | Kelompok yang belum ditutup watermark dan masih di memori |

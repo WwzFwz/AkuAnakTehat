@@ -8,17 +8,20 @@ import (
 // noWatermark is the watermark before any detection: nothing can be late yet.
 const noWatermark = math.MinInt64 / 2
 
-// Clock tracks event time as the feed reports it, never the wall clock of BNPB.
+// Clock tracks event time as the detections report it, never the wall clock of BNPB
+// and never the feed's own virtual clock.
 //
 // The event clock is the median of the newest detection minute of each satellite.
 // The median ignores one satellite whose clock runs ahead and one that went quiet.
-// Satellites are silent between passes, so heartbeats move the clock on: the virtual
-// time that passed since the last detection is added until data arrives again.
-// The watermark never moves back.
+// The watermark is that minute minus the allowed lateness and never moves back.
+//
+// Heartbeats do not move the watermark. On the practice feed, reports of a pass keep
+// arriving after the satellites fall silent, up to about five hours behind the newest
+// detection, and virtual_now differs from detection time by hours in both
+// directions. Moving the watermark with heartbeats marked those reports late.
 type Clock struct {
 	SatelliteMax    map[string]int64 `json:"satellite_max"`
 	HeartbeatSecond int64            `json:"heartbeat_second"`
-	HeartbeatAtData int64            `json:"heartbeat_at_data"`
 	Watermark       int64            `json:"watermark"`
 	LatenessMinutes int64            `json:"-"`
 }
@@ -36,29 +39,13 @@ func (c *Clock) ObserveDetection(satellite string, minute int64) {
 	if current, seen := c.SatelliteMax[satellite]; !seen || minute > current {
 		c.SatelliteMax[satellite] = minute
 	}
-	c.HeartbeatAtData = c.HeartbeatSecond
-	c.advance()
+	c.Watermark = max(c.Watermark, c.eventMinute()-c.LatenessMinutes)
 }
 
-// ObserveHeartbeat records the feed's virtual time in Unix seconds.
+// ObserveHeartbeat records the feed's virtual time in Unix seconds, for the
+// watermark lag gauge only.
 func (c *Clock) ObserveHeartbeat(second int64) {
-	if second <= c.HeartbeatSecond {
-		return
-	}
-	if c.HeartbeatSecond == 0 {
-		c.HeartbeatAtData = second
-	}
-	c.HeartbeatSecond = second
-	c.advance()
-}
-
-func (c *Clock) advance() {
-	if len(c.SatelliteMax) == 0 {
-		return
-	}
-	idle := max(0, c.HeartbeatSecond-c.HeartbeatAtData) / 60
-	candidate := c.eventMinute() + idle - c.LatenessMinutes
-	c.Watermark = max(c.Watermark, candidate)
+	c.HeartbeatSecond = max(c.HeartbeatSecond, second)
 }
 
 // eventMinute is the median satellite maximum; with an even count the lower middle

@@ -46,28 +46,40 @@ func TestClockUsesMedianSatellite(t *testing.T) {
 	}
 }
 
-func TestClockHeartbeatMovesWatermarkWhileSilent(t *testing.T) {
+func TestClockHeartbeatDoesNotMoveWatermark(t *testing.T) {
 	clock := NewClock(60)
 	clock.ObserveHeartbeat(600)
 	clock.ObserveDetection("N", 1000)
 
 	clock.ObserveHeartbeat(600 + 30*60)
 
-	if clock.Watermark != 1000+30-60 {
-		t.Fatalf("watermark %d", clock.Watermark)
+	if clock.Watermark != 1000-60 || clock.HeartbeatSecond != 600+30*60 {
+		t.Fatalf("watermark %d heartbeat %d", clock.Watermark, clock.HeartbeatSecond)
 	}
 }
 
 func TestClockWatermarkNeverMovesBack(t *testing.T) {
 	clock := NewClock(60)
-	clock.ObserveHeartbeat(600)
 	clock.ObserveDetection("N", 1000)
-	clock.ObserveHeartbeat(600 + 30*60)
+	clock.ObserveDetection("N20", 1000)
+	clock.ObserveDetection("N21", 1000)
 
-	clock.ObserveDetection("N", 1001)
+	clock.ObserveDetection("N22", 10)
 
-	if clock.Watermark != 1000+30-60 {
+	if clock.Watermark != 1000-60 {
 		t.Fatalf("watermark %d", clock.Watermark)
+	}
+}
+
+func TestStragglerAfterSilentPeriodIsNotLate(t *testing.T) {
+	clock := NewClock(360)
+	clock.ObserveDetection("N", 1000)
+	clock.ObserveHeartbeat(1000 * 60)
+
+	clock.ObserveHeartbeat((1000 + 8*60) * 60)
+
+	if clock.IsLate(1000 - 300) {
+		t.Fatal("a report 300 minutes behind the newest detection was marked late after a silence")
 	}
 }
 
