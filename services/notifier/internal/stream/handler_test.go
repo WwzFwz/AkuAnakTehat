@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -36,6 +37,11 @@ func (d *deliveries) RecordDelivery(string, time.Duration) { d.count++ }
 
 func newServer(t *testing.T) (*httptest.Server, *alerts.Raiser, *deliveries) {
 	t.Helper()
+	return newServerWith(t, 50*time.Millisecond)
+}
+
+func newServerWith(t *testing.T, resend time.Duration) (*httptest.Server, *alerts.Raiser, *deliveries) {
+	t.Helper()
 	db, err := dedup.Open(context.Background(), filepath.Join(t.TempDir(), "n.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +52,7 @@ func newServer(t *testing.T) (*httptest.Server, *alerts.Raiser, *deliveries) {
 	recorder := &deliveries{}
 	mux := http.NewServeMux()
 	Register(mux, Deps{Verifier: fakeVerifier{"good": "hazard:read:raw alert:read", "media": "hazard:read:summary"},
-		Store: store, Hub: hub, Window: time.Hour, Resend: 50 * time.Millisecond, Heartbeat: time.Second,
+		Store: store, Hub: hub, Window: time.Hour, Resend: resend, Heartbeat: time.Second, RegularBatch: 2,
 		Recorder: recorder, Logger: logger, Now: time.Now})
 	server := httptest.NewServer(mux)
 	t.Cleanup(func() { server.Close(); db.Close() })
@@ -67,7 +73,12 @@ func request(t *testing.T, method, url, token string) *http.Response {
 
 func raise(t *testing.T, raiser *alerts.Raiser, hazard string) {
 	t.Helper()
-	a := alerts.Alert{HazardID: hazard, Severity: "AWAS", Path: alerts.PathCritical, ReceivedAt: time.Now(), Hazard: []byte(`{"x":1}`)}
+	raiseOn(t, raiser, hazard, alerts.PathCritical)
+}
+
+func raiseOn(t *testing.T, raiser *alerts.Raiser, hazard, path string) {
+	t.Helper()
+	a := alerts.Alert{HazardID: hazard, Severity: "AWAS", Path: path, ReceivedAt: time.Now(), Hazard: []byte(`{"x":1}`)}
 	if _, err := raiser.Raise(context.Background(), a, "c"); err != nil {
 		t.Fatal(err)
 	}
@@ -154,5 +165,61 @@ func TestReceiptForMissingAlertIsNotFound(t *testing.T) {
 
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status %d", resp.StatusCode)
+	}
+}
+
+// readIDs collects event ids until the stream is quiet for the given time.
+func readIDs(t *testing.T, body io.Reader, quiet time.Duration) []string {
+	t.Helper()
+	lines := make(chan string, 64)
+	go func() {
+		scanner := bufio.NewScanner(body)
+		for scanner.Scan() {
+			lines <- scanner.Text()
+		}
+		close(lines)
+	}()
+	var ids []string
+	for {
+		select {
+		case line, open := <-lines:
+			if !open {
+				return ids
+			}
+			if id, ok := strings.CutPrefix(line, "id: "); ok {
+				ids = append(ids, id)
+			}
+		case <-time.After(quiet):
+			return ids
+		}
+	}
+}
+
+func TestRegularBacklogIsCappedAndCriticalGoesFirst(t *testing.T) {
+	server, raiser, _ := newServerWith(t, time.Hour)
+	for i := 0; i < 5; i++ {
+		raiseOn(t, raiser, fmt.Sprintf("r%d", i), alerts.PathRegular)
+	}
+	raise(t, raiser, "c1")
+
+	resp := request(t, http.MethodGet, server.URL+"/v1/alerts/stream", "good")
+	defer resp.Body.Close()
+	ids := readIDs(t, resp.Body, 300*time.Millisecond)
+
+	if len(ids) != 3 || ids[0] != "6" {
+		t.Fatalf("ids %v", ids)
+	}
+}
+
+func TestNewRegularAlertIsNotPushedImmediately(t *testing.T) {
+	server, raiser, _ := newServerWith(t, time.Hour)
+	resp := request(t, http.MethodGet, server.URL+"/v1/alerts/stream", "good")
+	defer resp.Body.Close()
+	time.Sleep(50 * time.Millisecond)
+
+	raiseOn(t, raiser, "r1", alerts.PathRegular)
+
+	if ids := readIDs(t, resp.Body, 300*time.Millisecond); len(ids) != 0 {
+		t.Fatalf("ids %v", ids)
 	}
 }

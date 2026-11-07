@@ -38,9 +38,11 @@ type Deps struct {
 	Window    time.Duration
 	Resend    time.Duration
 	Heartbeat time.Duration
-	Recorder  Recorder
-	Logger    *slog.Logger
-	Now       func() time.Time
+	// RegularBatch caps the regular alerts written per resend pass.
+	RegularBatch int
+	Recorder     Recorder
+	Logger       *slog.Logger
+	Now          func() time.Time
 }
 
 var deviceID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)

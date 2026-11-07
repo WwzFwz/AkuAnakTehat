@@ -34,3 +34,22 @@ func (s *Store) ReadStats(ctx context.Context) (Stats, error) {
 	}
 	return stats, rows.Err()
 }
+
+// FirePayloads returns the last HazardEvent of every fire, as the Aggregator ends up
+// storing them; fire-replay writes them for the P4.6 comparison.
+func (s *Store) FirePayloads(ctx context.Context) ([][]byte, error) {
+	rows, err := s.db.QueryContext(ctx, selectFirePayloadsSQL)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var payloads [][]byte
+	for rows.Next() {
+		var payload []byte
+		if err = rows.Scan(&payload); err != nil {
+			return nil, err
+		}
+		payloads = append(payloads, payload)
+	}
+	return payloads, rows.Err()
+}
