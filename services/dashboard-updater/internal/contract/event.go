@@ -36,6 +36,9 @@ type Hazard struct {
 var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 var ErrInvalid = errors.New("invalid_event")
 
+// hazardTypes pairs each source with its only hazard type (docs/api/hazard-event.md).
+var hazardTypes = map[string]string{"BMKG": "SEISMIC", "PVMBG": "VOLCANIC", "SATELIT": "WILDFIRE", "SENSOR_PANTAI": "COASTAL"}
+
 func Decode(key, raw []byte) (Event, error) {
 	var e Event
 	if len(raw) > 4<<20 || json.Unmarshal(raw, &e) != nil {
@@ -45,7 +48,7 @@ func Decode(key, raw []byte) (Event, error) {
 	if e.SchemaVersion != 1 || e.EventType != "hazard.upserted" || !uuid.MatchString(e.EventID) || !uuid.MatchString(e.HazardID) || e.HazardID != h.ID || string(key) != e.HazardID || e.Version < 1 || e.CorrelationID == "" || e.PublishedAt.IsZero() {
 		return e, ErrInvalid
 	}
-	if !((h.Source == "BMKG" && h.Type == "SEISMIC") || (h.Source == "PVMBG" && h.Type == "VOLCANIC")) || h.SourceRefID == "" || h.Area == "" || h.OccurredAt.IsZero() || h.IngestedAt.IsZero() || h.Attributes == nil {
+	if hazardTypes[h.Source] != h.Type || h.SourceRefID == "" || h.Area == "" || h.OccurredAt.IsZero() || h.IngestedAt.IsZero() || h.Attributes == nil {
 		return e, ErrInvalid
 	}
 	if h.Latitude == nil || h.Longitude == nil || *h.Latitude < -90 || *h.Latitude > 90 || *h.Longitude < -180 || *h.Longitude > 180 {

@@ -12,3 +12,6 @@ images:
   - { name: akuanaktehat/dashboard-updater, newName: ghcr.io/wwzfwz/akuanaktehat-dashboard-updater, newTag: milestone-2 }
   - { name: akuanaktehat/notifier, newName: ghcr.io/wwzfwz/akuanaktehat-notifier, newTag: milestone-2 }
   - { name: akuanaktehat/pemda-portal, newName: ghcr.io/wwzfwz/akuanaktehat-pemda-portal, newTag: milestone-2 }
+  - { name: akuanaktehat/feed-connector, newName: ghcr.io/wwzfwz/akuanaktehat-feed-connector, newTag: milestone-2 }
+  - { name: akuanaktehat/fire-processor, newName: ghcr.io/wwzfwz/akuanaktehat-fire-processor, newTag: milestone-2 }
+  - { name: akuanaktehat/sensor-adapter, newName: ghcr.io/wwzfwz/akuanaktehat-sensor-adapter, newTag: milestone-2 }

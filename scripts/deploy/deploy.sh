@@ -75,6 +75,13 @@ service_secrets() {
     apply_secret satellite-feed --from-literal=SATELLITE_TOKEN="$(value satellite SATELLITE_TOKEN)" \
       --from-literal=SATELLITE_BASE_URL="$(value satellite SATELLITE_BASE_URL)"
   fi
+  # The Sensor Pantai token is ours to choose. Without env/sensor-pantai.env it is
+  # created once and kept, so the sensor and the adapter always share the same value.
+  if [ -s env/sensor-pantai.env ]; then
+    apply_secret sensor-pantai --from-literal=SENSOR_TOKEN="$(value sensor-pantai SENSOR_TOKEN)"
+  elif ! kubectl -n "$namespace" get secret sensor-pantai >/dev/null 2>&1; then
+    apply_secret sensor-pantai --from-literal=SENSOR_TOKEN="$(random_password)"
+  fi
 }
 
 wait_for() {

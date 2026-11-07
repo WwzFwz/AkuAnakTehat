@@ -34,3 +34,21 @@ func TestContract(t *testing.T) {
 		t.Fatal("key mismatch accepted")
 	}
 }
+
+func TestDecodeAcceptsM2SourcesAndRejectsWrongPair(t *testing.T) {
+	key := []byte("0199a100-0000-7000-8000-000000000002")
+	pairs := map[[2]string]bool{{"SATELIT", "WILDFIRE"}: true, {"SENSOR_PANTAI", "COASTAL"}: true, {"SATELIT", "COASTAL"}: false}
+	for pair, valid := range pairs {
+		var m map[string]any
+		_ = json.Unmarshal([]byte(sample), &m)
+		hazard := m["hazard"].(map[string]any)
+		hazard["source"], hazard["hazard_type"] = pair[0], pair[1]
+		raw, _ := json.Marshal(m)
+
+		_, err := Decode(key, raw)
+
+		if (err == nil) != valid {
+			t.Fatalf("pair %v valid %v err %v", pair, valid, err)
+		}
+	}
+}

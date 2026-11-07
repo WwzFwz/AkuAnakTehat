@@ -1,0 +1,50 @@
+# feed-connector keeps one SSE connection to the Feed Satelit: the feed answers
+# too_many_connections to a second one. Recreate makes the old pod stop before the
+# new one connects. Its position is the last committed feed_offset in Kafka, so the
+# pod needs no volume and may run on any node.
+apiVersion: v1
+kind: Service
+metadata:
+  name: feed-connector
+spec:
+  selector: { app.kubernetes.io/name: feed-connector }
+  ports: [{ name: http, port: 8094 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feed-connector
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: feed-connector }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: feed-connector, role: other, bnpb.io/kafka-client: "true" }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8094", prometheus.io/path: /metrics }
+    spec:
+      priorityClassName: bnpb-read-path
+      tolerations:
+        - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 15 }
+        - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 15 }
+      containers:
+        - name: feed-connector
+          image: akuanaktehat/feed-connector
+          env:
+            - { name: HTTP_ADDR, value: ":8094" }
+            - { name: KAFKA_BROKERS, value: "kafka-0.kafka:9092,kafka-1.kafka:9092,kafka-2.kafka:9092" }
+            - { name: KAFKA_TOPIC, value: bnpb.satellite.raw.v1 }
+            - { name: FEED_BATCH_SIZE, value: "500" }
+            - { name: FEED_IDLE_TIMEOUT, value: 90s }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://jaeger-collector:4318" }
+            - name: SATELLITE_BASE_URL
+              valueFrom: { secretKeyRef: { name: satellite-feed, key: SATELLITE_BASE_URL } }
+            - name: SATELLITE_TOKEN
+              valueFrom: { secretKeyRef: { name: satellite-feed, key: SATELLITE_TOKEN } }
+          ports: [{ name: http, containerPort: 8094 }]
+          readinessProbe: { httpGet: { path: /ready, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 10 }
+          resources:
+            requests: { memory: 128Mi, cpu: 50m }
+            limits: { memory: 256Mi }

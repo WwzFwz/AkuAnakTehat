@@ -25,6 +25,7 @@ Tempat menyepakati kontrak integrasi sebelum anggota mengimplementasikan kompone
 | [field-reports.md](field-reports.md) | `POST /field-reports`, pesan Kafka laporan, dan penyimpanan idempotent. |
 | [analytics.md](analytics.md) | Agregasi lintas shard untuk dashboard analitik dan penanda belum lengkap. |
 | [metrics.md](metrics.md) | Nama metrik, label, span trace, dan format log. |
+| [alerts.md](alerts.md) | SSE peringatan Tim Lapangan, jalur kritis, token field-team, dan tanda terima. |
 
 ## Kontrak dan alur
 
