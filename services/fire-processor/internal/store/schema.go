@@ -47,6 +47,7 @@ FROM detections d JOIN fire_groups g ON g.id=d.group_id WHERE g.closed=0 AND d.s
 	countSinglesSQL       = `SELECT count(*) FROM fire_groups WHERE ref IS NULL AND size=1`
 	countLateSQL          = `SELECT count(*) FROM detections WHERE status='late'`
 	countFiresSQL         = `SELECT fire_status, count(*) FROM fire_groups WHERE ref IS NOT NULL GROUP BY fire_status`
+	selectFirePayloadsSQL = `SELECT last_payload FROM fire_groups WHERE ref IS NOT NULL AND last_payload IS NOT NULL ORDER BY id`
 )
 
 // Meta keys.
