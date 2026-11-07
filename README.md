@@ -134,11 +134,13 @@ Langkah lengkap beserta penggantian node ada di [scripts/cluster/README.md](scri
    sh scripts/deploy/build-images.sh save bnpb-images.tar
    ```
 
-2. Buat VM di host masing-masing (PowerShell). Laptop pertama membuat node-a dan node-b, sedangkan laptop kedua membuat node-c. `-PublicKey` memasang kunci SSH host di VM.
+2. Sambungkan kedua laptop ke satu jaringan, misalnya hotspot HP, lalu buat VM di host masing-masing (PowerShell). Laptop pertama membuat node-a dan node-b, sedangkan laptop kedua membuat node-c. `-PublicKey` memasang kunci SSH host di VM. `-Bridge` menjembatani VM ke jaringan itu, dan `-Addresses` memberi tiap node alamat tetap di luar rentang DHCP hotspot. Cara memilih alamatnya ada di [panduan cluster](scripts/cluster/README.md#node-di-dua-laptop).
 
    ```powershell
-   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <ubuntu-24.04.5-live-server-amd64.iso> -Only a,b -PublicKey <kunci.pub>
+   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <ubuntu-24.04.5-live-server-amd64.iso> -Only a,b -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=<alamat-a>,b=<alamat-b>
    ```
+
+   Tanpa `-Bridge`, VM memakai jaringan host-only `192.168.56.11` sampai `.13`, yang hanya cukup bila semua node berada di satu laptop. Contoh alamat di langkah berikutnya memakai jaringan host-only ini.
 
 3. Salin `scripts/cluster` ke node-a, pasang control plane, lalu gabungkan node lain dengan token yang dicetak.
 
@@ -204,7 +206,7 @@ Skrip pemasangan dan deploy membaca variabel berikut.
 
 | Skrip | Variabel atau parameter |
 | --- | --- |
-| `scripts/cluster/create-vms.ps1` | `-Iso`, `-Only`, `-PublicKey`, `-BaseFolder`, `-HostOnlyAdapter`, `-DiskMb` |
+| `scripts/cluster/create-vms.ps1` | `-Iso`, `-Only`, `-PublicKey`, `-Bridge`, `-Addresses`, `-PrefixLength` (bawaan 24), `-BaseFolder`, `-HostOnlyAdapter`, `-DiskMb` |
 | `scripts/cluster/install-k3s.sh`, `join-node.sh` | `K3S_VERSION` (bawaan `v1.31.6+k3s1`), `FLANNEL_IFACE` (bawaan `enp0s8`) |
 | `scripts/deploy/build-images.sh`, `load-catalog.sh` | `REGISTRY` (bawaan `ghcr.io/wwzfwz`), `TAG` (bawaan `milestone-2`) |
 | `scripts/deploy/deploy.sh` | `AUDIT_TOKEN`, untuk mengganti token Audit dengan token dari asisten |

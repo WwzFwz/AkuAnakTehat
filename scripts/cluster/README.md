@@ -63,6 +63,25 @@ node-a dan node-b berjalan di laptop pertama (RAM 15,3 GiB, 16 thread), sedangka
    sh scripts/deploy/deploy.sh demo
    ```
 
+## Node di dua laptop
+
+Alamat host-only `192.168.56.0/24` hanya berlaku di dalam satu laptop. Bila node-c berjalan di laptop kedua, adaptor cluster semua VM dijembatani (*bridged*) ke satu jaringan yang diikuti kedua laptop. Hotspot HP paling aman, karena Wi-Fi kampus sering memblokir koneksi antarperangkat.
+
+1. Sambungkan kedua laptop ke hotspot. Jalankan `ipconfig` untuk melihat subnetnya, lalu pilih tiga alamat di luar rentang yang dibagikan hotspot lewat DHCP, misalnya `.211` sampai `.213`.
+
+2. Buat VM di masing-masing laptop dengan `-Bridge` dan `-Addresses`. `-Bridge` menerima nama koneksi Windows seperti `Wi-Fi` atau nama perangkat dari `VBoxManage list bridgedifs`.
+
+   ```powershell
+   # Laptop pertama
+   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <iso> -Only a,b -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=192.168.43.211,b=192.168.43.212
+   # Laptop kedua
+   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <iso> -Only c -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses c=192.168.43.213
+   ```
+
+3. Lanjutkan langkah 3 sampai 7 dengan alamat baru, misalnya `sudo sh install-k3s.sh 192.168.43.211` dan `sudo sh join-node.sh 192.168.43.211 <token> 192.168.43.213 c`.
+
+Adaptor pertama tetap NAT, jadi VM tetap mendapat internet walaupun hotspot tidak membagikan alamat kepadanya. VM yang sudah dibuat dengan host-only perlu dibuat ulang (`VBoxManage unregistervm bnpb-node-a --delete`), karena alamat node menjadi identitasnya di k3s. Bila subnet hotspot berubah, misalnya karena ganti HP, VM juga perlu dibuat ulang.
+
 ## Mengganti node
 
 Bila node-b hilang dan node pengganti sudah bergabung dengan huruf `d`, jalankan:
@@ -77,4 +96,4 @@ Skrip memperbarui penempatan shard, menghapus claim yang menunjuk disk node lama
 
 Langkah 1 sampai 7 sudah dijalankan pada node-a dan node-b di satu laptop pada 7 November 2026, dengan overlay sementara dua node. Hasil dan bug yang ditemukan ada di [docs/evidence/m2-2026-11-07](../../docs/evidence/m2-2026-11-07/README.md).
 
-Yang belum diuji karena node ketiga belum bergabung: penggantian node dengan `replace-node.sh`, Patroni mengisi ulang replica pada disk kosong, Kafka KRaft pulih dari disk kosong, dan k3s menerima kembali node yang datanya terhapus. Jaringan untuk node di dua laptop juga belum disiapkan, karena alamat host-only `192.168.56.0/24` hanya berlaku di dalam satu host.
+Yang belum diuji karena node ketiga belum bergabung: penggantian node dengan `replace-node.sh`, Patroni mengisi ulang replica pada disk kosong, Kafka KRaft pulih dari disk kosong, dan k3s menerima kembali node yang datanya terhapus. Mode `-Bridge` untuk node di dua laptop sudah tersedia, tetapi belum dicoba pada hotspot sungguhan.
