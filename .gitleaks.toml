@@ -1,0 +1,10 @@
+# Secret scanning rules for CI. The default gitleaks rules stay on. The allowlist only
+# exempts public configuration that the generic-api-key rule mistakes for a token: in
+# scripts/secrets/generate.go, the word "bnpb-auth" in JWT_ISSUER makes the rule read
+# the next value, JWT_AUDIENCE=bnpb-api, as a secret.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public JWT audience in the generated service configuration"
+regexes = ['''^JWT_AUDIENCE=bnpb-api$''']
