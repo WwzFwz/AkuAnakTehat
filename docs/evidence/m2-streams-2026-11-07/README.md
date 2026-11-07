@@ -29,5 +29,6 @@ Versi awal memajukan watermark dengan `virtual_now` heartbeat saat satelit diam.
 
 ### Temuan di luar layanan stream
 
-- `source_status` gagal disimpan di Aggregator dengan galat `inconsistent types deduced for parameter $3 (SQLSTATE 42P08)` pada `sqlSourceStatus`, sehingga status Sensor Pantai di storage tetap `DOWN`. Temuan ini sudah diteruskan ke pemilik Aggregator.
+- `source_status` gagal disimpan di Aggregator dengan galat `inconsistent types deduced for parameter $3 (SQLSTATE 42P08)` pada `sqlSourceStatus`, sehingga status Sensor Pantai di storage tetap `DOWN`. Pemilik Aggregator memperbaikinya di commit 9c85a0a. Setelah digabung ke branch ini dan image di-build ulang, `SENSOR_PANTAI` tersimpan `HEALTHY` beserta `last_attempt_at` dan `last_success_at` di ketiga shard.
+- `SATELIT` tetap `DOWN` tanpa waktu di `source_status`, karena feed-connector belum mengirim `source_status`.
 - `env/aggregator.env` dan `env/clients.json` lokal yang dibuat sebelum M2 tidak memuat `SHARD_n_DATABASE_URL` dan scope `alert:read`. Lingkungan lama perlu dibuat ulang atau disesuaikan sebelum menjalankan stack M2.
