@@ -13,15 +13,15 @@ import (
 // path. Mapping, exact admission limits and record transactions are tested with
 // isolated PostgreSQL schemas in robustness_integration_test.go.
 func TestLargeEventDeliveryAndPermanentRejection(t *testing.T) {
-	query := func(sql string) string {
-		return docker(t, sql, "exec", "-T", "canonical-db", "sh", "-ec", `exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`)
-	}
+	// Fixture rows go straight into the shard that owns each hazard, so that shard's
+	// relay publishes them and the API finds them where it looks.
+	queryFor := func(hazardID, sql string) string { return shardSQL(t, shardOf(hazardID), sql) }
 	suffix := fmt.Sprintf("%012x", time.Now().UnixNano()&0xffffffffffff)
 	ids := []string{"e0000000-0000-4000-8001-" + suffix, "e0000000-0000-4000-8002-" + suffix, "e0000000-0000-4000-8003-" + suffix}
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 	t.Cleanup(func() {
 		for _, id := range ids {
-			query("BEGIN; DELETE FROM outbox WHERE hazard_id=" + quote(id) + "; DELETE FROM hazard_events WHERE hazard_id=" + quote(id) + "; COMMIT;")
+			queryFor(id, "BEGIN; DELETE FROM outbox WHERE hazard_id="+quote(id)+"; DELETE FROM hazard_events WHERE hazard_id="+quote(id)+"; COMMIT;")
 		}
 	})
 	blobLengths := map[string]int{}
@@ -41,13 +41,13 @@ func TestLargeEventDeliveryAndPermanentRejection(t *testing.T) {
 		payload, _ := json.Marshal(e)
 		attrs, _ := json.Marshal(h["attributes"])
 		sql := fmt.Sprintf(`BEGIN; INSERT INTO hazard_events(hazard_id,source,source_ref_id,hazard_type,severity,area_name,latitude,longitude,occurred_at,ingested_at,attributes,version,content_hash,updated_at,last_seen_at) VALUES(%s,'BMKG',%s,'SEISMIC','NORMAL','Synthetic large fixture',0,0,'2020-01-01','2020-01-01',%s,1,decode('00','hex'),now(),now()); INSERT INTO outbox(event_id,hazard_id,version,payload,created_at) VALUES(%s,%s,1,%s,now()); COMMIT;`, quote(id), quote("large-fixture-"+id), quote(string(attrs)), quote(id), quote(id), quote(string(payload)))
-		query(sql)
+		queryFor(id, sql)
 		t.Logf("fixture %d compact envelope bytes=%d", i, len(payload))
 	}
 	deadline := time.Now().Add(90 * time.Second)
 	for {
-		good := query(fmt.Sprintf(`SELECT count(*)=2 FROM outbox WHERE hazard_id IN (%s,%s) AND published_at IS NOT NULL AND rejected_at IS NULL;`, quote(ids[0]), quote(ids[2]))) == "t"
-		rejected := query(fmt.Sprintf(`SELECT count(*)=1 FROM outbox WHERE hazard_id=%s AND rejected_at IS NOT NULL AND published_at IS NULL AND rejection_reason='event_size_limit';`, quote(ids[1]))) == "t"
+		good := sumShards(t, fmt.Sprintf(`SELECT count(*) FROM outbox WHERE hazard_id IN (%s,%s) AND published_at IS NOT NULL AND rejected_at IS NULL;`, quote(ids[0]), quote(ids[2]))) == 2
+		rejected := queryFor(ids[1], fmt.Sprintf(`SELECT count(*)=1 FROM outbox WHERE hazard_id=%s AND rejected_at IS NOT NULL AND published_at IS NULL AND rejection_reason='event_size_limit';`, quote(ids[1]))) == "t"
 		if good && rejected {
 			break
 		}

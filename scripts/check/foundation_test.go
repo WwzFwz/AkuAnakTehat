@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -410,7 +412,7 @@ func TestJWTClaimValidation(t *testing.T) {
 				// Avoid a one-second boundary across the host and Docker VM clocks.
 				claims[field] = time.Now().Add(-5 * time.Minute).Unix()
 			case "iat":
-				claims[field] = time.Now().Add(time.Minute).Unix()
+				claims[field] = time.Now().Add(5 * time.Minute).Unix()
 			default:
 				claims[field] = "wrong"
 			}
@@ -437,10 +439,61 @@ func docker(t *testing.T, input string, args ...string) string {
 	return strings.TrimSpace(stdout.String())
 }
 
+// shards are the PostgreSQL containers of the M2 Compose stack.
+var shards = []string{"pg-shard-1", "pg-shard-2", "pg-shard-3"}
+
+// shardSQL runs sql on one shard and returns its trimmed output.
+func shardSQL(t *testing.T, shard, sql string) string {
+	t.Helper()
+	return docker(t, sql, "exec", "-T", shard, "sh", "-ec", `exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`)
+}
+
+// shardOf returns the shard that owns hazardID, with the same hash as the Aggregator
+// (docs/api/storage.md), for fixtures written straight into storage.
+func shardOf(hazardID string) string {
+	sum := sha256.Sum256([]byte(hazardID))
+	return shards[binary.BigEndian.Uint64(sum[:8])%uint64(len(shards))]
+}
+
+// statusSQL reads data that is written to every shard, such as source status and
+// poll positions, from the first shard.
+func statusSQL(t *testing.T, sql string) string {
+	t.Helper()
+	return shardSQL(t, shards[0], sql)
+}
+
+// sumShards adds up a single integer result over every shard.
+func sumShards(t *testing.T, sql string) int {
+	t.Helper()
+	total := 0
+	for _, shard := range shards {
+		var n int
+		if _, err := fmt.Sscan(shardSQL(t, shard, sql), &n); err != nil {
+			t.Fatalf("%s did not return a number", shard)
+		}
+		total += n
+	}
+	return total
+}
+
+// rowsOnShards returns the output lines of sql from every shard.
+func rowsOnShards(t *testing.T, sql string) []string {
+	t.Helper()
+	var rows []string
+	for _, shard := range shards {
+		for _, line := range strings.Split(shardSQL(t, shard, sql), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				rows = append(rows, line)
+			}
+		}
+	}
+	return rows
+}
+
 func TestPersistenceAndDependencyRecovery(t *testing.T) {
 	unique := fmt.Sprintf("foundation_smoke_%d", time.Now().UnixNano())
 	topic := strings.ReplaceAll(unique, "_", "-")
-	psql := []string{"exec", "-T", "canonical-db", "sh", "-ec", `exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`}
+	psql := []string{"exec", "-T", shards[0], "sh", "-ec", `exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`}
 	docker(t, "CREATE TABLE "+unique+" (value text); INSERT INTO "+unique+" VALUES ('persisted');", psql...)
 	t.Cleanup(func() { docker(t, "DROP TABLE IF EXISTS "+unique+";", psql...) })
 	docker(t, "", "exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--create", "--topic", topic, "--partitions", "1", "--replication-factor", "1")
@@ -449,13 +502,13 @@ func TestPersistenceAndDependencyRecovery(t *testing.T) {
 	})
 	docker(t, "persisted\n", "exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-producer.sh", "--bootstrap-server", "kafka:9092", "--topic", topic)
 	session := login(t, "media")
-	t.Cleanup(func() { docker(t, "", "start", "auth-store", "auth-service", "canonical-db", "kafka") })
+	t.Cleanup(func() { docker(t, "", "start", "auth-store", "auth-service", shards[0], "kafka") })
 	docker(t, "", "stop", "auth-store")
 	status(t, request(t, "GET", auth+"/health", "", nil), 200)
 	status(t, request(t, "GET", auth+"/ready", "", nil), 503)
 	status(t, refresh(t, session.Refresh), 503)
 	docker(t, "", "start", "auth-store")
-	docker(t, "", "restart", "canonical-db", "kafka", "auth-service")
+	docker(t, "", "restart", shards[0], "kafka", "auth-service")
 	waitHTTP(t, auth+"/ready", 200)
 	// Redis AOF preserves the unused refresh token through its stop/start.
 	status(t, refresh(t, session.Refresh), 200)

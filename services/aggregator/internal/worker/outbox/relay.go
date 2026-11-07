@@ -42,24 +42,59 @@ func (r *Relay) Drain(ctx context.Context) error {
 	}
 	return nil
 }
-func (r *Relay) Run(ctx context.Context) {
-	timer := time.NewTicker(r.Interval)
-	defer timer.Stop()
+
+// RunAsOwner drains the outbox only while lease is held. The lease is checked
+// before every drain, so a holder that froze and woke up stops instead of racing
+// the new holder. Publishing stays at-least-once; consumers drop repeated versions.
+func (r *Relay) RunAsOwner(ctx context.Context, lease Lease, owned Ownership) {
+	for ctx.Err() == nil {
+		acquired, err := lease.TryAcquire(ctx)
+		if err == nil && acquired {
+			owned(lease.Name(), true)
+			r.Logger.Info("outbox_relay_acquired", "unit", lease.Name())
+			r.drainWhileHeld(ctx, lease)
+			lease.Release()
+			owned(lease.Name(), false)
+			r.Logger.Info("outbox_relay_released", "unit", lease.Name())
+		}
+		if !sleep(ctx, r.Interval*2) {
+			return
+		}
+	}
+}
+
+func (r *Relay) drainWhileHeld(ctx context.Context, lease Lease) {
 	cleanup := time.Now()
 	for ctx.Err() == nil {
+		if err := lease.Check(ctx); err != nil {
+			return
+		}
 		if err := r.Drain(ctx); err != nil && ctx.Err() == nil {
-			r.Logger.Warn("outbox_retry", "reason", "publish_or_store_unavailable")
+			r.Logger.Warn("outbox_retry", "unit", lease.Name(), "reason", "publish_or_store_unavailable")
 		}
 		if time.Since(cleanup) >= time.Hour {
-			if _, err := r.Store.DeletePublishedBefore(ctx, time.Now().Add(-r.Retention)); err != nil {
-				r.Logger.Warn("outbox_cleanup_failed")
-			}
+			r.cleanup(ctx, lease.Name())
 			cleanup = time.Now()
 		}
-		select {
-		case <-ctx.Done():
+		if !sleep(ctx, r.Interval) {
 			return
-		case <-timer.C:
 		}
+	}
+}
+
+func (r *Relay) cleanup(ctx context.Context, unit string) {
+	if _, err := r.Store.DeletePublishedBefore(ctx, time.Now().Add(-r.Retention)); err != nil {
+		r.Logger.Warn("outbox_cleanup_failed", "unit", unit)
+	}
+}
+
+func sleep(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }

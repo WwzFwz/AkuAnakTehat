@@ -1,4 +1,4 @@
-# Kontrak token M1
+# Kontrak token
 
 Pemilik: B. Kontrak baseline; implementasi awal tersedia di auth-service, belum bukti demo P3.
 Ini protokol tugas berbentuk grant OAuth, bukan klaim kepatuhan OAuth penuh.
@@ -19,11 +19,20 @@ Ini protokol tugas berbentuk grant OAuth, bukan klaim kepatuhan OAuth penuh.
 | Client | Scope |
 | --- | --- |
 | media | hazard:read:summary |
-| field-team | hazard:read:summary hazard:read:raw |
-| bnpb-ops | hazard:read:summary hazard:read:raw |
+| field-team | hazard:read:summary hazard:read:raw field-report:write alert:read |
+| bnpb-ops | hazard:read:summary hazard:read:raw ops:failed:read ops:failed:write |
+
+| Scope M2 | Dipakai untuk |
+| --- | --- |
+| field-report:write | `POST /field-reports`, lihat [laporan lapangan](field-reports.md) |
+| alert:read | SSE peringatan kritis Notifier, lihat docs/api/alerts.md |
+| ops:failed:read | Daftar dan payload pesan gagal, lihat [kontrak ops](ops.md) |
+| ops:failed:write | Pemrosesan ulang pesan gagal |
+
+Kelas prioritas Client API diambil dari `sub`, yaitu `field-team`, `bnpb-ops`, atau `media`.
 
 JWT memakai EdDSA/Ed25519, iss=bnpb-auth, aud=bnpb-api, sub=client_id, scope string dipisahkan spasi, exp, iat, jti acak.
-Default access TTL60s. Client-api memverifikasi lokal dan menolak token kedaluwarsa tanpa leeway.
+Default access TTL 60s. Client-api dan Notifier memverifikasi lokal dengan toleransi jam `JWT_LEEWAY=60s` untuk `exp`, `iat`, dan `nbf`, karena skenario M2 menggeser jam node sampai 45 detik. Klien meminta token baru setelah menerima 401.
 Private key PKCS8 PEM hanya di auth-service; public key PKIX PEM di client-api.
 
 CLIENTS_FILE adalah array JSON objek `{client_id,secret_hash,scopes}`.

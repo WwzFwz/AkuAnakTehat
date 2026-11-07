@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sistem-informasi-kebencanaan-bnpb
+resources:
+  - platform/namespace.yaml
+  - platform/network-policies.yaml
+  - platform/traefik.yaml
+  - platform/ingress.yaml
+  - stores/postgres/patroni.yaml
+  - stores/postgres/shard-1.yaml
+  - stores/postgres/shard-2.yaml
+  - stores/postgres/shard-3.yaml
+  - stores/redis.yaml
+  - kafka/kafka.yaml
+  - apps/aggregator.yaml
+  - apps/m1-services.yaml
+  - apps/consumers.yaml

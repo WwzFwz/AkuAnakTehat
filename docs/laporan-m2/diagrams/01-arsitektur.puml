@@ -1,0 +1,63 @@
+@startuml
+!pragma layout elk
+!include ../../laporan/diagrams/theme.puml
+skinparam linetype ortho
+skinparam roundcorner 0
+skinparam defaultFontSize 16
+top to bottom direction
+actor "Client\nMedia, BNPB Ops" as client
+actor "Tim Lapangan\nfield-cli" as field
+node "Traefik\ntitik masuk" as traefik
+node "client-api\n2 instance\nkelas prioritas" as api
+node "auth-service\n1 instance" as auth
+database "Redis\nmilik Auth Service" as redis
+node "analytics-dashboard\nhalaman agregasi" as analytics
+node "aggregator\n3 sampai 5 instance\nleader, ingest\nquery, relay, Audit API" as agg
+node "bmkg-mock\ndan pvmbg-mock" as mocks
+node "Feed Satelit\nmilik asisten" as feed
+node "feed-connector\nSSE, offset" as connector
+node "fire-processor\nbentuk kebakaran" as fire
+database "SQLite\nmilik fire-processor" as firedb
+node "Sensor Pantai\nimage asisten" as sensor
+node "sensor-adapter\nvalidasi, breaker" as adapter
+node "catalog-loader\nJob sekali jalan" as loader
+node "Kafka\n3 broker, RF 3\nraw, critical, reports\nhazard-events" as kafka
+database "PostgreSQL shard 1\nprimary dan replica\nPatroni" as s1
+database "PostgreSQL shard 2\nprimary dan replica\nPatroni" as s2
+database "PostgreSQL shard 3\nprimary dan replica\nPatroni" as s3
+node "dashboard-updater\nSQLite sendiri" as dash
+node "pemda-portal\nSQLite sendiri" as pemda
+node "notifier\nSSE, tanda terima\nSQLite sendiri" as note
+client ..> traefik : HTTP\nJWT
+client ..> auth : HTTP\ntoken
+field ..> traefik : HTTP\nlaporan, baca
+auth ..> redis : RESP
+traefik ..> api : HTTP
+traefik ..> analytics : HTTP
+api ..> agg : HTTP lewat Traefik\ninternal key
+analytics ..> agg : HTTP\nagregasi
+api --> kafka : laporan lapangan\nacks=all
+mocks --> agg : polling\nhanya leader
+agg <--> kafka : hasil polling, ingest\ntransaksi epoch
+agg <--> s1 : hash\nsource_ref_id
+agg <--> s2 : hash\nsource_ref_id
+agg <--> s3 : hash\nsource_ref_id
+feed --> connector : SSE\nLast-Event-ID
+connector --> kafka : satellite.raw\ntransaksi
+kafka <--> fire : satellite.raw\nHazardEvent kanonik
+fire --> firedb : state, offset\noutbox
+sensor --> adapter : polling\nbreaker
+adapter --> kafka : coastal.critical\ndan raw
+loader --> kafka : katalog gempa
+kafka --> dash : hazard-events
+kafka --> pemda : hazard-events
+kafka --> note : coastal.critical\ndan hazard-events
+field <-- note : SSE\nJWT field-team
+legend right
+  **Cara membaca**
+  Garis penuh: data berjalan searah panah
+  Dua kepala panah: data berjalan dua arah
+  Garis putus-putus: permintaan ke yang dipanggil,
+  jawabannya kembali lewat jalur yang sama
+endlegend
+@enduml

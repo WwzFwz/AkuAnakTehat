@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"example.com/akuanaktehat/pvmbg-mock/internal/auth"
+	"example.com/akuanaktehat/pvmbg-mock/internal/breaking"
 	"example.com/akuanaktehat/pvmbg-mock/internal/config"
 	"example.com/akuanaktehat/pvmbg-mock/internal/simulation"
 	"example.com/akuanaktehat/pvmbg-mock/internal/store"
@@ -64,14 +65,14 @@ func New(cfg config.Config, data *store.Memory, state *simulation.State, logger 
 				if !available(w, r, state) {
 					return
 				}
-				writeJSON(w, 200, data.ListReportsSince(since))
+				writeReports(w, data.ListReportsSince(since), s.BreakingMode)
 				return
 			}
 		}
 	})
 	admin := func(fn http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if !auth.Matches(r.Header.Get("X-Admin-Key"), cfg.AdminHash) {
+			if cfg.AdminKeyRequired && !auth.Matches(r.Header.Get("X-Admin-Key"), cfg.AdminHash) {
 				failure(w, 401, "invalid admin credentials")
 				return
 			}
@@ -94,14 +95,23 @@ func New(cfg config.Config, data *store.Memory, state *simulation.State, logger 
 	}))
 	mux.HandleFunc("POST /admin/schema-version", admin(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Version *int  `json:"version"`
-			Enabled *bool `json:"enabled"`
+			Version *int    `json:"version"`
+			Enabled *bool   `json:"enabled"`
+			Mode    *string `json:"mode"`
 		}
 		if !decode(w, r, &body) {
 			return
 		}
-		if body.Version != nil && body.Enabled != nil {
-			failure(w, 400, "use either version or enabled")
+		if selectors(body.Version != nil, body.Enabled != nil, body.Mode != nil) > 1 {
+			failure(w, 400, "use only one of version, enabled, or mode")
+			return
+		}
+		if body.Mode != nil {
+			if !breaking.Valid(*body.Mode) {
+				failure(w, 400, "mode must be none, rename, type_change, missing_field, truncated, deep, invalid_utf8, or oversized")
+				return
+			}
+			writeJSON(w, 200, state.Breaking(*body.Mode))
 			return
 		}
 		version := 0
@@ -120,6 +130,32 @@ func New(cfg config.Config, data *store.Memory, state *simulation.State, logger 
 		writeJSON(w, 200, state.Schema(version))
 	}))
 	return observe(mux, logger)
+}
+
+func selectors(present ...bool) int {
+	count := 0
+	for _, isSet := range present {
+		if isSet {
+			count++
+		}
+	}
+	return count
+}
+
+// writeReports sends the reports, broken as the admin asked. A failure to break the
+// body sends it unbroken rather than an error, so the mock never fails by accident.
+func writeReports(w http.ResponseWriter, reports any, mode string) {
+	body, err := json.Marshal(reports)
+	if err != nil {
+		failure(w, 500, "reports could not be encoded")
+		return
+	}
+	if broken, err := breaking.Apply(mode, body); err == nil {
+		body = broken
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, _ = w.Write(body)
 }
 
 func available(w http.ResponseWriter, r *http.Request, state *simulation.State) bool {

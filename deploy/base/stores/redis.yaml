@@ -1,0 +1,57 @@
+# One Redis on Node A. Node A is not a target of the mandatory node-kill scenarios,
+# and clients log in again if its disk is ever lost.
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-store
+spec:
+  selector:
+    app.kubernetes.io/name: auth-store
+  ports:
+    - { name: redis, port: 6379 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: auth-store
+spec:
+  serviceName: auth-store
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: auth-store
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: auth-store
+        role: store
+    spec:
+      priorityClassName: bnpb-alert-path
+      nodeSelector:
+        bnpb.io/node: a
+      containers:
+        - name: redis
+          image: redis:7.4.2-alpine
+          command: [sh, -ec, 'exec redis-server --appendonly yes --requirepass "$REDIS_PASSWORD"']
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: auth-store, key: REDIS_PASSWORD } }
+          ports:
+            - { name: redis, containerPort: 6379 }
+          readinessProbe:
+            exec:
+              command: [sh, -ec, 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+            periodSeconds: 5
+          resources:
+            requests: { memory: 512Mi, cpu: 100m }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: { storage: 1Gi }

@@ -10,11 +10,15 @@ import (
 
 type Config struct {
 	HTTPAddr, TokenHash, AdminHash         string
+	AdminKeyRequired                       bool
 	GenerationInterval, DelayMin, DelayMax time.Duration
 }
 
 func Load() (Config, error) {
 	c := Config{HTTPAddr: os.Getenv("HTTP_ADDR"), TokenHash: os.Getenv("PVMBG_TOKEN_HASH"), AdminHash: os.Getenv("ADMIN_KEY_HASH")}
+	// The Tester Agent cannot read Secrets, so the demo cluster opens the admin routes
+	// and NetworkPolicy limits who reaches them. Everywhere else the key stays required.
+	c.AdminKeyRequired = os.Getenv("ADMIN_KEY_REQUIRED") != "false"
 	if c.HTTPAddr == "" {
 		c.HTTPAddr = ":8082"
 	}

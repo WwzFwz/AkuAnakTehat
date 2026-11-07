@@ -30,3 +30,18 @@ func TestPostgresTraceKeepsCorrelationWithoutStatementOrArguments(t *testing.T) 
 		}
 	}
 }
+
+func TestFastSuccessfulQueryIsNotLogged(t *testing.T) {
+	var output bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	defer slog.SetDefault(old)
+	tracer := PostgresTracer{}
+	ctx := tracer.TraceQueryStart(WithID(context.Background(), "fast"), nil, pgx.TraceQueryStartData{})
+
+	tracer.TraceQueryEnd(ctx, nil, pgx.TraceQueryEndData{})
+
+	if output.Len() != 0 {
+		t.Fatalf("fast query logged: %s", output.String())
+	}
+}

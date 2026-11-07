@@ -2,9 +2,9 @@ package canonicalize
 
 import (
 	"encoding/json"
-	"errors"
 	"example.com/akuanaktehat/aggregator/internal/domain/hazard"
 	"example.com/akuanaktehat/aggregator/internal/domain/tsunami"
+	"fmt"
 	"sort"
 )
 
@@ -29,20 +29,21 @@ func MapSeismic(s SeismicInput, warnings []tsunami.Warning) hazard.Event {
 	a["magnitude"] = raw(s.Magnitude)
 	a["depth_km"] = raw(s.Depth)
 	a["potential_tsunami"] = raw(s.Potential)
-	e := hazard.Event{Source: "BMKG", SourceRefID: s.ID, Type: "SEISMIC", Area: s.Area, Latitude: s.Latitude, Longitude: s.Longitude, OccurredAt: s.OccurredAt, Attributes: a}
+	e := hazard.Event{Source: hazard.SourceBMKG, SourceRefID: s.ID, Type: hazard.TypeSeismic, Area: s.Area, Latitude: s.Latitude, Longitude: s.Longitude, OccurredAt: s.OccurredAt, Attributes: a}
 	Correlate(&e, warnings)
 	return e
 }
 func Correlate(e *hazard.Event, warnings []tsunami.Warning) {
 	var magnitude float64
 	var potential bool
-	json.Unmarshal(e.Attributes["magnitude"], &magnitude)
-	json.Unmarshal(e.Attributes["potential_tsunami"], &potential)
-	e.Severity = "NORMAL"
+	// Both attributes were written by MapSeismic from typed values, so they always decode.
+	_ = json.Unmarshal(e.Attributes["magnitude"], &magnitude)
+	_ = json.Unmarshal(e.Attributes["potential_tsunami"], &potential)
+	e.Severity = hazard.SeverityNormal
 	if magnitude >= 6.5 {
-		e.Severity = "SIAGA"
+		e.Severity = hazard.SeveritySiaga
 	} else if magnitude >= 5 {
-		e.Severity = "WASPADA"
+		e.Severity = hazard.SeverityWaspada
 	}
 	delete(e.Attributes, "tsunami_warnings")
 	if !potential {
@@ -80,12 +81,12 @@ func Correlate(e *hazard.Event, warnings []tsunami.Warning) {
 func MapVolcanic(v VolcanicInput, reference map[string]Volcano) (hazard.Event, error) {
 	r, ok := reference[v.VolcanoID]
 	if !ok {
-		return hazard.Event{}, errors.New("unknown volcano_id")
+		return hazard.Event{}, fmt.Errorf("%w: volcano_id '%s' tidak ada di tabel referensi", ErrUnknownReference, v.VolcanoID)
 	}
 	a := extras(v.Extra)
 	a["volcano_id"] = raw(v.VolcanoID)
 	a["alert_level"] = raw(v.Alert)
 	a["eruption_count_24h"] = raw(v.Eruptions)
 	a["ash_column_height_m"] = raw(v.Ash)
-	return hazard.Event{Source: "PVMBG", SourceRefID: v.ID, Type: "VOLCANIC", Severity: tsunami.Severity(v.Alert), Area: r.Name, Latitude: r.Latitude, Longitude: r.Longitude, OccurredAt: v.ReportedAt, Attributes: a}, nil
+	return hazard.Event{Source: hazard.SourcePVMBG, SourceRefID: v.ID, Type: hazard.TypeVolcanic, Severity: tsunami.Severity(v.Alert), Area: r.Name, Latitude: r.Latitude, Longitude: r.Longitude, OccurredAt: v.ReportedAt, Attributes: a}, nil
 }

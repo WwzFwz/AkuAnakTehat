@@ -1,0 +1,121 @@
+# Generated from scripts/cluster/render-shards.py; edit the template, not this file.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-shard-3
+  labels: { app.kubernetes.io/name: pg-shard, bnpb.io/shard: shard-3 }
+spec:
+  selector: { cluster-name: pg-shard-3, patroni-role: master }
+  ports:
+    - { name: postgres, port: 5432 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-shard-3-replica
+  labels: { app.kubernetes.io/name: pg-shard, bnpb.io/shard: shard-3 }
+spec:
+  selector: { cluster-name: pg-shard-3, patroni-role: replica }
+  ports:
+    - { name: postgres, port: 5432 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-shard-3-members
+  labels: { app.kubernetes.io/name: pg-shard, bnpb.io/shard: shard-3 }
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: { cluster-name: pg-shard-3 }
+  ports:
+    - { name: postgres, port: 5432 }
+    - { name: patroni, port: 8008 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pg-shard-3
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { cluster-name: pg-shard-3 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pg-shard-3
+spec:
+  serviceName: pg-shard-3-members
+  replicas: 2
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: { cluster-name: pg-shard-3 }
+  template:
+    metadata:
+      labels:
+        application: spilo
+        cluster-name: pg-shard-3
+        app.kubernetes.io/name: pg-shard
+        bnpb.io/shard: shard-3
+        role: store
+    spec:
+      serviceAccountName: patroni
+      priorityClassName: bnpb-alert-path
+      terminationGracePeriodSeconds: 30
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: bnpb.io/node, operator: In, values: [c, a] }
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: { cluster-name: pg-shard-3 }
+      containers:
+        - name: postgres
+          image: ghcr.io/zalando/spilo-16:3.3-p3
+          ports:
+            - { name: postgres, containerPort: 5432 }
+            - { name: patroni, containerPort: 8008 }
+          envFrom:
+            - configMapRef: { name: patroni-config }
+          env:
+            - { name: SCOPE, value: pg-shard-3 }
+            - name: POD_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: PGPASSWORD_SUPERUSER
+              valueFrom: { secretKeyRef: { name: postgres-superuser, key: PGPASSWORD_SUPERUSER } }
+            - name: PGPASSWORD_STANDBY
+              valueFrom: { secretKeyRef: { name: postgres-superuser, key: PGPASSWORD_STANDBY } }
+          readinessProbe:
+            httpGet: { path: /readiness, port: patroni }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /liveness, port: patroni }
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            failureThreshold: 6
+          startupProbe:
+            httpGet: { path: /liveness, port: patroni }
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests: { memory: 512Mi, cpu: 250m }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: data, mountPath: /home/postgres/pgdata }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels: { bnpb.io/shard: shard-3 }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: { storage: 5Gi }

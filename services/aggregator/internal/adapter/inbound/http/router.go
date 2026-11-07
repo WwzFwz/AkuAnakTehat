@@ -2,10 +2,10 @@ package httpapi
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
+	"example.com/akuanaktehat/aggregator/internal/application/analytics"
+	"example.com/akuanaktehat/aggregator/internal/application/audit"
 	"example.com/akuanaktehat/aggregator/internal/application/query"
+	"example.com/akuanaktehat/aggregator/internal/application/unprocessed"
 	"example.com/akuanaktehat/aggregator/internal/observability"
 	"net/http"
 	"net/url"
@@ -13,37 +13,75 @@ import (
 	"time"
 )
 
-type correlationKey struct{}
-
-type handler struct {
-	query       query.HazardQuery
-	internalKey string
-	timeout     time.Duration
+// Keys are the credentials of each caller, per docs/api/aggregator-http.md.
+type Keys struct {
+	Internal  string
+	Analytics string
+	Audit     string
 }
 
-func New(service query.HazardQuery, internalKey string, timeout time.Duration) http.Handler {
-	if timeout <= 0 {
-		timeout = time.Second
-	}
-	h := &handler{query: service, internalKey: internalKey, timeout: timeout}
+type HazardReader interface {
+	List(ctx context.Context, filter query.HazardFilter) (query.HazardPage, error)
+	Get(ctx context.Context, id string) (query.HazardDetail, error)
+}
+
+type AuditReader interface {
+	Events(ctx context.Context, filter audit.EventFilter) (audit.EventPage, error)
+	Checksum(ctx context.Context, source string) (audit.ChecksumReport, error)
+	Location(ctx context.Context, hazardID string) (audit.LocationReport, error)
+}
+
+type OpsService interface {
+	List(ctx context.Context, filter unprocessed.Filter) (unprocessed.Page, error)
+	Payload(ctx context.Context, messageID string) (unprocessed.Row, error)
+	Reprocess(ctx context.Context, source string, limit int) (unprocessed.Report, error)
+}
+
+type AnalyticsReader interface {
+	Summarize(ctx context.Context, period analytics.Period) (analytics.Summary, error)
+}
+
+// Config wires the internal API. Timeout bounds each business request.
+type Config struct {
+	Hazards   HazardReader
+	Audit     AuditReader
+	Ops       OpsService
+	Analytics AnalyticsReader
+	Keys      Keys
+	Timeout   time.Duration
+	Metrics   *observability.Metrics
+}
+
+type handler struct {
+	config     Config
+	auditSlots chan struct{}
+}
+
+// maxAuditRequests is the per-instance limit of docs/api/audit.md.
+const maxAuditRequests = 4
+
+func New(config Config) http.Handler {
+	h := &handler{config: config, auditSlots: make(chan struct{}, maxAuditRequests)}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /internal/hazards", h.list)
-	mux.HandleFunc("GET /internal/hazards/{id}", h.detail)
+	route := func(pattern string, serve http.HandlerFunc) { mux.Handle(pattern, h.instrument(pattern, serve)) }
+	route("GET /internal/hazards", h.withKey(config.Keys.Internal, h.list))
+	route("GET /internal/hazards/{id}", h.withKey(config.Keys.Internal, h.detail))
+	route("GET /internal/unprocessed", h.withKey(config.Keys.Internal, h.listUnprocessed))
+	route("GET /internal/unprocessed/{id}/payload", h.withKey(config.Keys.Internal, h.unprocessedPayload))
+	route("POST /internal/unprocessed/reprocess", h.withKey(config.Keys.Internal, h.reprocess))
+	route("GET /internal/analytics/summary", h.withKey(config.Keys.Analytics, h.summary))
+	route("GET /internal/audit/events", h.withAuditToken(h.auditEvents))
+	route("GET /internal/audit/checksum", h.withAuditToken(h.auditChecksum))
+	route("GET /internal/audit/location", h.withAuditToken(h.auditLocation))
+	route("GET /internal/audit/unprocessed", h.withAuditToken(h.auditUnprocessed))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r, id := withCorrelation(w, r)
-		mux.ServeHTTP(w, r.WithContext(observability.WithID(context.WithValue(r.Context(), correlationKey{}, id), id)))
+		ctx := observability.ExtractHTTP(r.Context(), r.Header)
+		mux.ServeHTTP(w, r.WithContext(observability.WithID(context.WithValue(ctx, correlationKey{}, id), id)))
 	})
 }
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
-	if !validInternalKey(h.internalKey, r.Header.Get("X-Internal-Key")) {
-		writeError(w, r, http.StatusUnauthorized, "invalid_credentials", "internal credential is invalid")
-		return
-	}
-	if h.query == nil {
-		writeMappedError(w, r, query.ErrUnavailable)
-		return
-	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		writeMappedError(w, r, query.ErrInvalidQuery)
@@ -54,37 +92,30 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		writeMappedError(w, r, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+	ctx, cancel := context.WithTimeout(r.Context(), h.config.Timeout)
 	defer cancel()
-	page, err := h.query.List(ctx, filter)
+	page, err := h.config.Hazards.List(ctx, filter)
 	if err != nil {
 		writeMappedError(w, r, err)
 		return
 	}
+	h.countPartial(r, page.Partial)
 	writeJSON(w, http.StatusOK, page)
 }
 
 func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
-	if !validInternalKey(h.internalKey, r.Header.Get("X-Internal-Key")) {
-		writeError(w, r, http.StatusUnauthorized, "invalid_credentials", "internal credential is invalid")
-		return
-	}
+	id := r.PathValue("id")
 	if r.URL.RawQuery != "" {
 		writeMappedError(w, r, query.ErrInvalidQuery)
 		return
 	}
-	if h.query == nil {
-		writeMappedError(w, r, query.ErrUnavailable)
-		return
-	}
-	id := r.PathValue("id")
 	if id == "" || strings.Contains(id, "/") {
-		writeError(w, r, http.StatusNotFound, "not_found", "hazard was not found")
+		writeError(w, r, errorBody{http.StatusNotFound, "not_found", "hazard was not found"})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+	ctx, cancel := context.WithTimeout(r.Context(), h.config.Timeout)
 	defer cancel()
-	event, err := h.query.Get(ctx, id)
+	event, err := h.config.Hazards.Get(ctx, id)
 	if err != nil {
 		writeMappedError(w, r, err)
 		return
@@ -92,54 +123,8 @@ func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, event)
 }
 
-func writeMappedError(w http.ResponseWriter, r *http.Request, err error) {
-	status, code, message := classifyError(err)
-	writeError(w, r, status, code, message)
-}
-
-func writeError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
-	writeJSON(w, status, errorResponse{Error: code, Message: message, CorrelationID: correlationID(r)})
-}
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
-}
-
-func withCorrelation(w http.ResponseWriter, r *http.Request) (*http.Request, string) {
-	id := r.Header.Get("X-Correlation-ID")
-	if !validCorrelationID(id) {
-		id = newCorrelationID()
+func (h *handler) countPartial(r *http.Request, partial bool) {
+	if partial && h.config.Metrics != nil {
+		h.config.Metrics.QueryPartial.WithLabelValues(r.Pattern).Inc()
 	}
-	r.Header.Set("X-Correlation-ID", id)
-	w.Header().Set("X-Correlation-ID", id)
-	return r, id
-}
-
-func correlationID(r *http.Request) string {
-	if id, ok := r.Context().Value(correlationKey{}).(string); ok && id != "" {
-		return id
-	}
-	return r.Header.Get("X-Correlation-ID")
-}
-
-func validCorrelationID(id string) bool {
-	if len(id) == 0 || len(id) > 128 {
-		return false
-	}
-	for _, r := range id {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-') {
-			return false
-		}
-	}
-	return true
-}
-
-func newCorrelationID() string {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err == nil {
-		return hex.EncodeToString(b)
-	}
-	return "aggregator-" + time.Now().UTC().Format("20060102150405.000000000")
 }

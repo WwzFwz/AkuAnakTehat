@@ -1,0 +1,165 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: aggregator
+---
+# /internal/audit/location reads pod placement; the Aggregator may only list pods.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aggregator-pod-reader
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aggregator-pod-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aggregator-pod-reader
+subjects:
+  - kind: ServiceAccount
+    name: aggregator
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aggregator-config
+data:
+  HTTP_ADDR: ":9000"
+  SHARD_COUNT: "3"
+  KAFKA_BROKERS: kafka-0.kafka:9092,kafka-1.kafka:9092,kafka-2.kafka:9092
+  BMKG_URL: http://bmkg-mock:8081
+  PVMBG_URL: http://pvmbg-mock:8082
+  POLL_OVERLAP: 120s
+  LEADER_SESSION_TIMEOUT: 10s
+  POLL_RESET_BACKOFF: 15s
+  DB_TIMEOUT: 2s
+  DB_CONNECT_TIMEOUT: 500ms
+  UNIT_READ_TIMEOUT: 1s
+  REQUEST_TIMEOUT: 1500ms
+  DB_POOL_SIZE: "8"
+  SHUTDOWN_DRAIN: 5s
+  SCHEMA_ADAPTATIONS: ""
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger-collector:4318
+  OTEL_SERVICE_NAME: aggregator
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "1.0"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aggregator
+spec:
+  selector:
+    app.kubernetes.io/name: aggregator
+  ports:
+    - { name: http, port: 9000 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: aggregator
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: aggregator
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aggregator
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: aggregator
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: aggregator
+        role: aggregator
+        bnpb.io/postgres-client: aggregator
+        bnpb.io/kafka-client: "true"
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9000"
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: aggregator
+      priorityClassName: bnpb-alert-path
+      # Drain (5s) plus in-flight requests and leaving the Kafka groups fit in this.
+      terminationGracePeriodSeconds: 40
+      # ScheduleAnyway: with DoNotSchedule a lost node would leave the third
+      # instance Pending, and scaling to five could never finish on three nodes.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: aggregator
+      tolerations:
+        - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 15 }
+        - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 15 }
+      containers:
+        - name: aggregator
+          image: akuanaktehat/aggregator
+          envFrom:
+            - configMapRef: { name: aggregator-config }
+            - secretRef: { name: aggregator }
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: KUBERNETES_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+          ports:
+            - { name: http, containerPort: 9000 }
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 2
+            failureThreshold: 1
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: { memory: 256Mi, cpu: 250m }
+            # A fixed CPU limit makes the Aggregator the saturation point, so the
+            # throughput of 1 and 3 instances can be compared (P2.7).
+            limits: { memory: 512Mi, cpu: "1" }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: aggregator-migrate
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: aggregator-migrate
+        role: other
+        bnpb.io/postgres-client: aggregator
+    spec:
+      restartPolicy: OnFailure
+      priorityClassName: bnpb-best-effort
+      containers:
+        - name: migrate
+          image: akuanaktehat/aggregator
+          command: [/migrate]
+          envFrom:
+            - secretRef: { name: aggregator-migrate }
+          resources:
+            requests: { memory: 128Mi, cpu: 50m }
+            limits: { memory: 256Mi }

@@ -1,0 +1,1 @@
+total=7326 ok=7258 failed=68 detail={502: 28, 'TimeoutError': 26, 'URLError': 14}

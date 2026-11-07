@@ -1,0 +1,3 @@
+Nov 07 00:24:07 node-b kernel: watchdog: BUG: soft lockup - CPU#2 stuck for 140s! [containerd-shim:5865]
+Nov 07 00:24:07 node-b systemd[1]: systemd-timesyncd.service: Failed with result 'watchdog'.
+Nov 07 00:24:07 node-b systemd[1]: systemd-journald.service: Failed with result 'watchdog'.

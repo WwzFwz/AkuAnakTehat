@@ -37,6 +37,14 @@ func integer(k, d string) (int, error) {
 	}
 	return v, nil
 }
+
+// knownScopes follows docs/api/token-http.md. A typo in CLIENTS_FILE stops the
+// service instead of silently granting nothing.
+var knownScopes = map[string]bool{
+	"hazard:read:summary": true, "hazard:read:raw": true, "field-report:write": true,
+	"alert:read": true, "ops:failed:read": true, "ops:failed:write": true,
+}
+
 func Load() (Config, error) {
 	c := Config{Addr: Env("HTTP_ADDR", ":8090"), PrivateKey: os.Getenv("JWT_PRIVATE_KEY_FILE"), Issuer: Env("JWT_ISSUER", "bnpb-auth"), Audience: Env("JWT_AUDIENCE", "bnpb-api"), RedisAddr: Env("REDIS_ADDR", "auth-store:6379"), RedisPassword: os.Getenv("REDIS_PASSWORD")}
 	var err error
@@ -81,7 +89,7 @@ func Load() (Config, error) {
 		summary := false
 		seen := map[string]bool{}
 		for _, scope := range v.Scopes {
-			if seen[scope] || scope != "hazard:read:summary" && scope != "hazard:read:raw" {
+			if seen[scope] || !knownScopes[scope] {
 				return c, errors.New("invalid scope")
 			}
 			seen[scope] = true

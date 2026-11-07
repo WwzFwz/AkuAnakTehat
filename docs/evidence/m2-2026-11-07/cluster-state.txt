@@ -1,0 +1,64 @@
+# kubectl get nodes -o wide
+NAME     STATUS   ROLES                  AGE     VERSION        INTERNAL-IP     EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION      CONTAINER-RUNTIME         NODE
+node-a   Ready    control-plane,master   3h33m   v1.31.6+k3s1   192.168.56.11   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic   containerd://2.0.2-k3s2   a
+node-b   Ready    <none>                 16m     v1.31.6+k3s1   192.168.56.12   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic   containerd://2.0.2-k3s2   b
+
+# kubectl top nodes
+NAME     CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+node-a   740m         18%      1937Mi          39%         
+node-b   489m         16%      1121Mi          32%         
+
+# kubectl top pods
+NAME                                 CPU(cores)   MEMORY(bytes)   
+aggregator-5c7bf8f8d8-gl8j8          134m         9Mi             
+aggregator-5c7bf8f8d8-grmbg          267m         11Mi            
+aggregator-5c7bf8f8d8-zqxkm          91m          11Mi            
+auth-service-5995c66799-hf5gx        1m           2Mi             
+auth-store-0                         10m          3Mi             
+bmkg-mock-5667bf9789-gbn99           2m           4Mi             
+client-api-66d56dff8f-f2sxx          49m          7Mi             
+client-api-66d56dff8f-fswvm          75m          7Mi             
+dashboard-updater-56c898688f-tsgk7   4m           10Mi            
+kafka-0                              80m          470Mi           
+kafka-1                              54m          386Mi           
+notifier-58c5bb8d6c-wxz8w            4m           6Mi             
+pemda-portal-85d6cbb9cf-cmr8b        3m           7Mi             
+pg-shard-1-0                         20m          85Mi            
+pg-shard-1-1                         90m          128Mi           
+pg-shard-2-0                         62m          119Mi           
+pg-shard-3-0                         73m          122Mi           
+pvmbg-mock-7b75d478c9-4klq2          1m           4Mi             
+traefik-6fc7f54fd8-btbtd             223m         39Mi            
+traefik-6fc7f54fd8-vl5zg             284m         38Mi            
+
+# pods
+NAME                                 READY   STATUS      RESTARTS   AGE     IP           NODE     NOMINATED NODE   READINESS GATES
+aggregator-5c7bf8f8d8-gl8j8          1/1     Running     0          114s    10.42.1.28   node-b   <none>           <none>
+aggregator-5c7bf8f8d8-grmbg          1/1     Running     0          117s    10.42.0.41   node-a   <none>           <none>
+aggregator-5c7bf8f8d8-zqxkm          1/1     Running     0          119s    10.42.0.40   node-a   <none>           <none>
+aggregator-migrate-pflld             0/1     Completed   0          11m     10.42.0.15   node-a   <none>           <none>
+auth-service-5995c66799-hf5gx        1/1     Running     0          2m34s   10.42.0.38   node-a   <none>           <none>
+auth-store-0                         1/1     Running     0          11m     10.42.0.17   node-a   <none>           <none>
+bmkg-mock-5667bf9789-gbn99           1/1     Running     0          11m     10.42.0.7    node-a   <none>           <none>
+client-api-66d56dff8f-f2sxx          1/1     Running     0          2m11s   10.42.1.25   node-b   <none>           <none>
+client-api-66d56dff8f-fswvm          1/1     Running     0          2m13s   10.42.1.24   node-b   <none>           <none>
+dashboard-updater-56c898688f-tsgk7   1/1     Running     0          5m29s   10.42.0.32   node-a   <none>           <none>
+kafka-0                              1/1     Running     0          11m     10.42.0.18   node-a   <none>           <none>
+kafka-1                              1/1     Running     0          3m18s   10.42.1.19   node-b   <none>           <none>
+kafka-topics-t49qs                   0/1     Completed   2          11m     10.42.0.16   node-a   <none>           <none>
+notifier-58c5bb8d6c-wxz8w            1/1     Running     0          9m15s   10.42.0.24   node-a   <none>           <none>
+pemda-portal-85d6cbb9cf-cmr8b        1/1     Running     0          9m15s   10.42.0.23   node-a   <none>           <none>
+pg-shard-1-0                         1/1     Running     0          3m13s   10.42.1.21   node-b   <none>           <none>
+pg-shard-1-1                         1/1     Running     0          11m     10.42.0.21   node-a   <none>           <none>
+pg-shard-2-0                         1/1     Running     0          3m13s   10.42.1.20   node-b   <none>           <none>
+pg-shard-3-0                         1/1     Running     0          11m     10.42.0.22   node-a   <none>           <none>
+pvmbg-mock-7b75d478c9-4klq2          1/1     Running     0          11m     10.42.0.11   node-a   <none>           <none>
+traefik-6fc7f54fd8-btbtd             1/1     Running     0          8m24s   10.42.0.25   node-a   <none>           <none>
+traefik-6fc7f54fd8-vl5zg             1/1     Running     0          8m22s   10.42.0.26   node-a   <none>           <none>
+
+# patroni roles
+NAME           READY   STATUS    RESTARTS   AGE     PATRONI-ROLE
+pg-shard-1-0   1/1     Running   0          3m14s   replica
+pg-shard-1-1   1/1     Running   0          11m     master
+pg-shard-2-0   1/1     Running   0          3m14s   master
+pg-shard-3-0   1/1     Running   0          11m     master

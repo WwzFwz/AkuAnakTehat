@@ -9,176 +9,162 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"strings"
+	"time"
 )
 
-func (s *Store) List(ctx context.Context, filter query.HazardFilter) (query.HazardPage, error) {
-	var err error
-	filter, err = filter.Normalize()
-	if err != nil {
-		return query.HazardPage{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
-	defer cancel()
+const (
+	hazardColumns = `hazard_id::text, source, source_ref_id, hazard_type, severity, area_name, latitude, longitude,
+  occurred_at, ingested_at, attributes`
 
-	args := make([]any, 0, 8)
+	sqlGetHazard = `SELECT ` + hazardColumns + ` FROM hazard_events WHERE hazard_id = $1::uuid`
+
+	sqlSourceStatuses = `SELECT source, status, stale_since, last_attempt_at FROM source_status`
+)
+
+// ListPerUnit reads every shard at once. Each shard applies the full filter and
+// returns limit+1 rows, so the merged result can tell whether another page exists.
+func (s *ShardSet) ListPerUnit(ctx context.Context, filter query.HazardFilter) []query.UnitPage {
+	statement, args := listStatement(filter)
+	return fanOut(ctx, s.Shards, func(ctx context.Context, shard *Shard) query.UnitPage {
+		page := query.UnitPage{Unit: shard.Name}
+		page.Err = s.readShard(ctx, shard, func(ctx context.Context, pool *pgxpool.Pool) error {
+			events, err := queryEvents(ctx, pool, statement, args)
+			page.Events = events
+			return err
+		})
+		return page
+	})
+}
+
+func listStatement(filter query.HazardFilter) (string, []any) {
+	var sql strings.Builder
+	var args []any
 	arg := func(value any) string {
 		args = append(args, value)
 		return fmt.Sprintf("$%d", len(args))
 	}
-
-	var sql strings.Builder
-	sql.WriteString(`SELECT hazard_id::text,source,source_ref_id,hazard_type,severity,area_name,latitude,longitude,occurred_at,ingested_at,attributes FROM hazard_events WHERE true`)
+	sql.WriteString(`SELECT ` + hazardColumns + ` FROM hazard_events WHERE true`)
 	if filter.Type != "" {
-		sql.WriteString(" AND hazard_type = ")
-		sql.WriteString(arg(filter.Type))
+		sql.WriteString(" AND hazard_type = " + arg(filter.Type))
 	}
 	if filter.Severity != "" {
-		sql.WriteString(" AND severity = ")
-		sql.WriteString(arg(filter.Severity))
+		sql.WriteString(" AND severity = " + arg(filter.Severity))
 	}
 	if filter.Since != nil {
-		sql.WriteString(" AND occurred_at >= ")
-		sql.WriteString(arg(*filter.Since))
+		sql.WriteString(" AND occurred_at >= " + arg(*filter.Since))
 	}
 	if filter.Cursor != nil {
-		stamp := arg(filter.Cursor.OccurredAt)
-		id := arg(filter.Cursor.HazardID)
-		sql.WriteString(" AND (occurred_at < ")
-		sql.WriteString(stamp)
-		sql.WriteString(" OR (occurred_at = ")
-		sql.WriteString(stamp)
-		sql.WriteString(" AND hazard_id < ")
-		sql.WriteString(id)
-		sql.WriteString("::uuid))")
+		stamp, id := arg(filter.Cursor.OccurredAt), arg(filter.Cursor.HazardID)
+		sql.WriteString(" AND (occurred_at, hazard_id) < (" + stamp + ", " + id + "::uuid)")
 	}
-	sql.WriteString(" ORDER BY occurred_at DESC, hazard_id DESC LIMIT ")
-	sql.WriteString(arg(filter.Limit + 1))
-
-	rows, err := s.Pool.Query(ctx, sql.String(), args...)
-	if err != nil {
-		return query.HazardPage{}, err
-	}
-	defer rows.Close()
-
-	data := make([]hazard.Event, 0, filter.Limit)
-	pageBytes := 1024 // source metadata and cursor reserve
-	hasMore := false
-	for rows.Next() {
-		event, scanErr := scanEvent(rows)
-		if scanErr != nil {
-			return query.HazardPage{}, scanErr
-		}
-		encoded, marshalErr := json.Marshal(event)
-		if marshalErr != nil {
-			return query.HazardPage{}, marshalErr
-		}
-		if len(data) >= filter.Limit || pageBytes+len(encoded)+1 > hazard.MaxPageBytes {
-			hasMore = true
-			break
-		}
-		pageBytes += len(encoded) + 1
-		data = append(data, event)
-	}
-	if err = rows.Err(); err != nil {
-		return query.HazardPage{}, err
-	}
-
-	rows.Close()
-	if hasMore && len(data) == 0 {
-		return query.HazardPage{}, errors.New("stored_hazard_exceeds_response_limit")
-	}
-	page := query.HazardPage{Data: data}
-	if hasMore && len(page.Data) > 0 {
-		last := page.Data[len(page.Data)-1]
-		page.NextCursor, err = query.EncodeCursor(query.Cursor{OccurredAt: last.OccurredAt, HazardID: last.ID})
-		if err != nil {
-			return query.HazardPage{}, err
-		}
-	}
-	page.Sources, err = s.sourceStatuses(ctx, filter.Type)
-	if err != nil {
-		return query.HazardPage{}, err
-	}
-	return page, nil
+	sql.WriteString(" ORDER BY occurred_at DESC, hazard_id DESC LIMIT " + arg(filter.Limit+1))
+	return sql.String(), args
 }
 
-func (s *Store) Get(ctx context.Context, id string) (query.HazardDetail, error) {
-	if !query.ValidHazardID(id) {
-		return query.HazardDetail{}, query.ErrNotFound
-	}
-	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
-	defer cancel()
-	row := s.Pool.QueryRow(ctx, `SELECT hazard_id::text,source,source_ref_id,hazard_type,severity,area_name,latitude,longitude,occurred_at,ingested_at,attributes FROM hazard_events WHERE hazard_id=$1::uuid`, id)
-	event, err := scanEvent(row)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return query.HazardDetail{}, query.ErrNotFound
-	}
+func queryEvents(ctx context.Context, pool *pgxpool.Pool, statement string, args []any) ([]hazard.Event, error) {
+	rows, err := pool.Query(ctx, statement, args...)
 	if err != nil {
-		return query.HazardDetail{}, err
+		return nil, err
 	}
-	sources, err := s.sourceStatuses(ctx, event.Type)
-	return query.HazardDetail{Event: event, Sources: sources}, err
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (hazard.Event, error) { return scanEvent(row) })
 }
 
-func scanEvent(row interface{ Scan(...any) error }) (hazard.Event, error) {
+// Get reads the owning shard only, from the primary first for the freshest copy.
+func (s *ShardSet) Get(ctx context.Context, hazardID string) (hazard.Event, error) {
+	shard := s.ShardFor(hazardID)
 	var event hazard.Event
-	var attributes []byte
-	err := row.Scan(&event.ID, &event.Source, &event.SourceRefID, &event.Type, &event.Severity, &event.Area, &event.Latitude, &event.Longitude, &event.OccurredAt, &event.IngestedAt, &attributes)
+	err := s.readShard(ctx, shard, func(ctx context.Context, pool *pgxpool.Pool) error {
+		var err error
+		event, err = scanEvent(pool.QueryRow(ctx, sqlGetHazard, hazardID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return definitiveError{query.ErrNotFound}
+		}
+		return err
+	})
+	if errors.Is(err, query.ErrNotFound) {
+		return event, query.ErrNotFound
+	}
 	if err != nil {
-		return hazard.Event{}, err
-	}
-	event.OccurredAt = event.OccurredAt.UTC()
-	event.IngestedAt = event.IngestedAt.UTC()
-	if len(attributes) == 0 {
-		event.Attributes = map[string]json.RawMessage{}
-		return event, nil
-	}
-	if err = json.Unmarshal(attributes, &event.Attributes); err != nil {
-		return hazard.Event{}, err
-	}
-	if event.Attributes == nil {
-		event.Attributes = map[string]json.RawMessage{}
+		return event, fmt.Errorf("%w: %s", query.ErrUnitUnavailable, shard.Name)
 	}
 	return event, nil
 }
 
-func (s *Store) sourceStatuses(ctx context.Context, hazardType string) ([]query.SourceStatus, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT source,status,stale_since FROM source_status WHERE source IN ('BMKG','PVMBG')`)
+// SourceStatuses picks, for every source, the most recent status found on any shard,
+// because statuses are written to all shards and a shard that was down holds old ones.
+func (s *ShardSet) SourceStatuses(ctx context.Context) ([]query.SourceStatus, error) {
+	perShard := fanOut(ctx, s.Shards, func(ctx context.Context, shard *Shard) []timedStatus {
+		var statuses []timedStatus
+		_ = s.readShard(ctx, shard, func(ctx context.Context, pool *pgxpool.Pool) error {
+			var err error
+			statuses, err = readStatuses(ctx, pool)
+			return err
+		})
+		return statuses
+	})
+	latest := map[string]timedStatus{}
+	for _, statuses := range perShard {
+		for _, status := range statuses {
+			if current, ok := latest[status.Source]; !ok || status.at.After(current.at) {
+				latest[status.Source] = status
+			}
+		}
+	}
+	return orderedStatuses(latest), nil
+}
+
+type timedStatus struct {
+	query.SourceStatus
+	at time.Time
+}
+
+func readStatuses(ctx context.Context, pool *pgxpool.Pool) ([]timedStatus, error) {
+	rows, err := pool.Query(ctx, sqlSourceStatuses)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	bySource := map[string]query.SourceStatus{}
-	for rows.Next() {
-		var source, status string
-		var stale pgtype.Timestamptz
-		if err = rows.Scan(&source, &status, &stale); err != nil {
-			return nil, err
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (timedStatus, error) {
+		var status timedStatus
+		var stale, attempted pgtype.Timestamptz
+		if err := row.Scan(&status.Source, &status.Status, &stale, &attempted); err != nil {
+			return status, err
 		}
-		item := query.SourceStatus{Source: source, Status: status}
 		if stale.Valid {
 			stamp := stale.Time.UTC()
-			item.StaleSince = &stamp
+			status.StaleSince = &stamp
 		}
-		bySource[source] = item
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
+		status.at = attempted.Time
+		return status, nil
+	})
+}
 
-	sources := []string{"BMKG", "PVMBG"}
-	switch hazardType {
-	case "SEISMIC":
-		sources = []string{"BMKG"}
-	case "VOLCANIC":
-		sources = []string{"PVMBG"}
-	}
-	result := make([]query.SourceStatus, 0, len(sources))
-	for _, source := range sources {
-		if status, ok := bySource[source]; ok {
-			result = append(result, status)
+func orderedStatuses(latest map[string]timedStatus) []query.SourceStatus {
+	result := make([]query.SourceStatus, 0, len(latest))
+	for _, source := range hazard.Sources {
+		if status, ok := latest[source]; ok {
+			result = append(result, status.SourceStatus)
 		}
 	}
-	return result, nil
+	return result
+}
+
+func scanEvent(row pgx.Row) (hazard.Event, error) {
+	var event hazard.Event
+	var attributes []byte
+	err := row.Scan(&event.ID, &event.Source, &event.SourceRefID, &event.Type, &event.Severity, &event.Area,
+		&event.Latitude, &event.Longitude, &event.OccurredAt, &event.IngestedAt, &attributes)
+	if err != nil {
+		return hazard.Event{}, err
+	}
+	event.OccurredAt, event.IngestedAt = event.OccurredAt.UTC(), event.IngestedAt.UTC()
+	event.Attributes = map[string]json.RawMessage{}
+	if len(attributes) > 0 {
+		err = json.Unmarshal(attributes, &event.Attributes)
+	}
+	if event.Attributes == nil {
+		event.Attributes = map[string]json.RawMessage{}
+	}
+	return event, err
 }

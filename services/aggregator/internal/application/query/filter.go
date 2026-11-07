@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"example.com/akuanaktehat/aggregator/internal/domain/hazard"
 	"io"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ var (
 	ErrInvalidCursor   = errors.New("invalid_cursor")
 	ErrNotFound        = errors.New("not_found")
 	ErrUnavailable     = errors.New("dependency_unavailable")
+	ErrUnitUnavailable = errors.New("unit_unavailable")
 )
 
 type Cursor struct {
@@ -40,10 +42,10 @@ type HazardFilter struct {
 }
 
 func (f HazardFilter) Normalize() (HazardFilter, error) {
-	if f.Type != "" && f.Type != "SEISMIC" && f.Type != "VOLCANIC" {
+	if f.Type != "" && !hazard.IsType(f.Type) {
 		return HazardFilter{}, ErrInvalidType
 	}
-	if f.Severity != "" && !validSeverity(f.Severity) {
+	if f.Severity != "" && !hazard.IsSeverity(f.Severity) {
 		return HazardFilter{}, ErrInvalidSeverity
 	}
 	if f.Limit == 0 {
@@ -128,13 +130,4 @@ func ValidHazardID(id string) bool {
 
 func validCursor(cursor Cursor) bool {
 	return !cursor.OccurredAt.IsZero() && ValidHazardID(cursor.HazardID)
-}
-
-func validSeverity(value string) bool {
-	switch value {
-	case "NORMAL", "WASPADA", "SIAGA", "AWAS":
-		return true
-	default:
-		return false
-	}
 }

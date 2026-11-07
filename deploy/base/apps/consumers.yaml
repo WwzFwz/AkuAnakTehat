@@ -1,0 +1,140 @@
+# The three event consumers. Their SQLite views live on hostPath, not on a
+# local-path volume: a volume would pin the pod to one node and keep it Pending when
+# that node dies, while hostPath lets it start elsewhere and rebuild from Kafka.
+# Kubernetes creates a hostPath directory owned by root and fsGroup does not apply to
+# hostPath, so an init container hands /data to the service user before it starts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard-updater
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: dashboard-updater }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: dashboard-updater, role: consumer, bnpb.io/kafka-client: "true" }
+    spec:
+      priorityClassName: bnpb-read-path
+      initContainers:
+        - name: own-data
+          image: akuanaktehat/dashboard-updater
+          command: [chown, "10001:10001", /data]
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL], add: [CHOWN] }
+          resources:
+            requests: { memory: 128Mi, cpu: 10m }
+            limits: { memory: 256Mi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      containers:
+        - name: dashboard-updater
+          image: akuanaktehat/dashboard-updater
+          env:
+            - { name: HTTP_ADDR, value: ":8091" }
+            - { name: SQLITE_PATH, value: /data/view.db }
+            - { name: KAFKA_BROKERS, value: "kafka-0.kafka:9092,kafka-1.kafka:9092,kafka-2.kafka:9092" }
+          readinessProbe: { httpGet: { path: /health, port: 8091 }, periodSeconds: 5 }
+          resources:
+            requests: { memory: 128Mi, cpu: 50m }
+            limits: { memory: 256Mi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes:
+        - name: data
+          hostPath: { path: /var/lib/bnpb/dashboard-updater, type: DirectoryOrCreate }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifier
+spec:
+  selector: { app.kubernetes.io/name: notifier }
+  ports: [{ name: http, port: 8092 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifier
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: notifier }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: notifier, role: consumer, bnpb.io/kafka-client: "true" }
+    spec:
+      priorityClassName: bnpb-alert-path
+      nodeSelector: { bnpb.io/node: a }
+      initContainers:
+        - name: own-data
+          image: akuanaktehat/notifier
+          command: [chown, "10001:10001", /data]
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL], add: [CHOWN] }
+          resources:
+            requests: { memory: 128Mi, cpu: 10m }
+            limits: { memory: 256Mi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      containers:
+        - name: notifier
+          image: akuanaktehat/notifier
+          env:
+            - { name: HTTP_ADDR, value: ":8092" }
+            - { name: SQLITE_PATH, value: /data/processed.db }
+            - { name: KAFKA_BROKERS, value: "kafka-0.kafka:9092,kafka-1.kafka:9092,kafka-2.kafka:9092" }
+          ports: [{ name: http, containerPort: 8092 }]
+          readinessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 5 }
+          resources:
+            requests: { memory: 128Mi, cpu: 50m }
+            limits: { memory: 256Mi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes:
+        - name: data
+          hostPath: { path: /var/lib/bnpb/notifier, type: DirectoryOrCreate }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pemda-portal
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: pemda-portal }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: pemda-portal, role: consumer, bnpb.io/kafka-client: "true" }
+    spec:
+      priorityClassName: bnpb-read-path
+      initContainers:
+        - name: own-data
+          image: akuanaktehat/pemda-portal
+          command: [chown, "10001:10001", /data]
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL], add: [CHOWN] }
+          resources:
+            requests: { memory: 128Mi, cpu: 10m }
+            limits: { memory: 256Mi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      containers:
+        - name: pemda-portal
+          image: akuanaktehat/pemda-portal
+          env:
+            - { name: HTTP_ADDR, value: ":8093" }
+            - { name: SQLITE_PATH, value: /data/view.db }
+            - { name: KAFKA_BROKERS, value: "kafka-0.kafka:9092,kafka-1.kafka:9092,kafka-2.kafka:9092" }
+          readinessProbe: { httpGet: { path: /health, port: 8093 }, periodSeconds: 5 }
+          resources:
+            requests: { memory: 128Mi, cpu: 50m }
+            limits: { memory: 256Mi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes:
+        - name: data
+          hostPath: { path: /var/lib/bnpb/pemda-portal, type: DirectoryOrCreate }

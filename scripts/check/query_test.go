@@ -41,13 +41,29 @@ func waitQuery(t *testing.T, label string, condition func() bool) {
 	}
 	t.Fatal("timed out:", label)
 }
+
+// hasSources reports whether every wanted source has a status. M2 also reports the
+// adapter sources SATELIT and SENSOR_PANTAI.
+func hasSources(page hazardPage, wanted ...string) bool {
+	found := map[string]bool{}
+	for _, source := range page.Sources {
+		found[source.Source] = true
+	}
+	for _, name := range wanted {
+		if !found[name] {
+			return false
+		}
+	}
+	return true
+}
+
 func rawString(raw json.RawMessage) string { var s string; _ = json.Unmarshal(raw, &s); return s }
 
 func TestQueryIntegration(t *testing.T) {
 	media, field := login(t, "media"), login(t, "field-team")
 	status(t, request(t, "GET", api+"/ready", "", nil), 200)
 	page := readPage(t, media, "/v1/hazards?limit=2")
-	if len(page.Data) != 2 || page.Cursor == "" || len(page.Sources) != 2 {
+	if len(page.Data) != 2 || page.Cursor == "" || !hasSources(page, "BMKG", "PVMBG") {
 		t.Fatal("missing data, cursor or sources")
 	}
 	allow := map[string]bool{"hazard_id": true, "source": true, "hazard_type": true, "severity": true, "area_name": true, "occurred_at": true, "ingested_at": true}
@@ -149,7 +165,7 @@ func TestDynamicSchemaAndStaleAPI(t *testing.T) {
 	// Let this record leave the overlap window so schema-v2 polling does not rewrite it.
 	time.Sleep(15 * time.Second)
 	before := docker(t, "", "ps", "-q", "aggregator", "pvmbg-mock", "client-api")
-	migration := docker(t, `SELECT version FROM schema_migrations;`, "exec", "-T", "canonical-db", "sh", "-ec", `exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`)
+	migration := statusSQL(t, `SELECT version FROM schema_migrations;`)
 	status(t, request(t, "POST", pvmbg+"/admin/schema-version", `{"version":2}`, admin), 200)
 	waitQuery(t, "confidence_level readable through API", func() bool {
 		p := readPage(t, field, "/v1/hazards/volcanic?limit=100&include=raw")
@@ -173,7 +189,7 @@ func TestDynamicSchemaAndStaleAPI(t *testing.T) {
 	if before != docker(t, "", "ps", "-q", "aggregator", "pvmbg-mock", "client-api") {
 		t.Fatal("schema evolution replaced service")
 	}
-	if migration != docker(t, `SELECT version FROM schema_migrations;`, "exec", "-T", "canonical-db", "sh", "-ec", `exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At`) {
+	if migration != statusSQL(t, `SELECT version FROM schema_migrations;`) {
 		t.Fatal("schema evolution required migration")
 	}
 	status(t, request(t, "POST", pvmbg+"/admin/outage", `{"enabled":true,"mode":"error"}`, admin), 200)
@@ -233,6 +249,9 @@ func TestNaturalExpiryAndFieldCLI(t *testing.T) {
 		t.Fatal("missing field credentials")
 	}
 	token := login(t, "field-team")
+	// The verifier accepts tokens up to JWT_LEEWAY (60 s) past their 60 s TTL, so the
+	// old token is only certainly rejected after both have passed.
+	rejectedAfter := time.Now().Add(125 * time.Second)
 	ctx, cancel := context.WithTimeout(context.Background(), 85*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "list", "--raw", "--limit", "1", "--watch", "65s", "--count", "2")
@@ -250,11 +269,13 @@ func TestNaturalExpiryAndFieldCLI(t *testing.T) {
 			t.Fatal("CLI session returned invalid raw page")
 		}
 	}
+	time.Sleep(time.Until(rejectedAfter))
 	status(t, request(t, "GET", api+"/v1/hazards", "", bearer(token)), 401)
 	renewed := refresh(t, token.Refresh)
 	status(t, renewed, 200)
 	next := decode[pair](t, renewed.body)
 	status(t, request(t, "GET", api+"/v1/hazards", "", bearer(next)), 200)
+	time.Sleep(time.Until(rejectedAfter))
 	status(t, request(t, "GET", api+"/v1/hazards", "", bearer(token)), 401)
 	t.Log("P3: real 60s access TTL elapsed; CLI retained its session across 65s and refreshed automatically; expired token rejected before/after refresh")
 }

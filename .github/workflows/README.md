@@ -25,7 +25,7 @@ Pemeriksaan CI per module dan pemeriksaan kebocoran secret.
 
 ## Aturan penting
 
-- Setelah fondasi, workflow menguji transaksi PostgreSQL, ingest, Kafka/SQLite/DLQ, query/otorisasi, expiry token alami, rebuild independen, dan load test k6. Cakupan serta hasil lokal ada di [verifikasi integrasi](../../docs/evidence/integration/README.md).
+- Sebelum Compose, workflow menjalankan `go test -race` untuk Aggregator dan Client API, lalu memeriksa manifest `deploy/overlays/demo` terhadap label `role` dan memori Lampiran B. Setelah fondasi, workflow menguji ingest ke tiga shard, Kafka/SQLite/DLQ, query/otorisasi, expiry token alami, rebuild independen, dan load test k6. Cakupan serta hasil lokal ada di [verifikasi integrasi](../../docs/evidence/integration/README.md).
 - Pin toolchain/action yang disepakati; jangan mengklaim scan bersih sebelum dijalankan.
 - Jangan memasukkan secret ke log CI atau artefak publik.
 - Build sukses bukan bukti semua skenario tugas telah selesai.

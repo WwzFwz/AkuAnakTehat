@@ -5,12 +5,14 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
 type Config struct {
 	Addr, PublicKey, Issuer, Audience, AggregatorURL, InternalKey string
-	Timeout                                                       time.Duration
+	KafkaBrokers                                                  []string
+	Timeout, Leeway                                               time.Duration
 	Rate, Burst, Concurrent, PageDefault, PageMax                 int
 }
 
@@ -39,6 +41,10 @@ func Load() (Config, error) {
 	if c.Timeout, e = time.ParseDuration(env("AGGREGATOR_TIMEOUT", "1500ms")); e != nil || c.Timeout <= 0 || c.Timeout > 1500*time.Millisecond {
 		return c, errors.New("AGGREGATOR_TIMEOUT must be positive and <=1500ms")
 	}
+	if c.Leeway, e = time.ParseDuration(env("JWT_LEEWAY", "60s")); e != nil || c.Leeway < 0 || c.Leeway > 5*time.Minute {
+		return c, errors.New("JWT_LEEWAY must be between 0 and 5m")
+	}
+	c.KafkaBrokers = strings.Split(env("KAFKA_BROKERS", "kafka:9092"), ",")
 	if c.Rate, e = integer("RATE_LIMIT_RPS", "100"); e != nil {
 		return c, e
 	}

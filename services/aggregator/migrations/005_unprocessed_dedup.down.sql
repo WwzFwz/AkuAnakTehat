@@ -1,0 +1,1 @@
+DROP INDEX unprocessed_hazard_payload_idx;

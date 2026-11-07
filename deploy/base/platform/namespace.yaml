@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sistem-informasi-kebencanaan-bnpb
+---
+# Alert path components survive memory pressure longest. preemptionPolicy Never means
+# they never evict a running pod, so the Tester Agent is never displaced.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: bnpb-alert-path
+value: 100000
+preemptionPolicy: Never
+globalDefault: false
+description: Stores, broker, and alert path of the BNPB system.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: bnpb-read-path
+value: 50000
+preemptionPolicy: Never
+globalDefault: false
+description: Read APIs of the BNPB system.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: bnpb-best-effort
+value: 10000
+preemptionPolicy: Never
+globalDefault: false
+description: Analytics, observability, and batch jobs of the BNPB system.

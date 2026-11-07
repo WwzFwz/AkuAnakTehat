@@ -23,7 +23,6 @@ smoke:
 	GOTELEMETRY=off GOTOOLCHAIN=local GOWORK=off go test ./scripts/check/foundation_test.go -v -count=1 -timeout=8m
 
 ingest-check:
-	docker compose run --build --rm --env-from-file ./env/aggregator.env ingest-test
 	GOTELEMETRY=off GOTOOLCHAIN=local GOWORK=off go test ./scripts/check/foundation_test.go ./scripts/check/ingest_test.go -run TestIngestPipeline -v -count=1 -timeout=5m
 
 config: secrets

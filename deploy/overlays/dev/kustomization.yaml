@@ -1,0 +1,12 @@
+# Development on one machine (k3d or a single VM): images are imported into the
+# nodes beforehand, so Kubernetes uses them without pulling from a registry.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../demo
+patches:
+  - target: { kind: Deployment }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent

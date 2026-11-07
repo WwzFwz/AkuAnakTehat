@@ -1,14 +1,28 @@
-# HTTP internal Aggregator — kontrak baseline
+# HTTP internal Aggregator
 
-**Status:** kontrak query tahap B dan implementasi HTTP internal sudah tersedia. `/ready/ingest` memeriksa DB ingest; `/ready` memeriksa pool query. Client-api membaca data melalui route ini.
+[Indeks kontrak](README.md)
+
+Aggregator berjalan dengan minimal 3 instance di belakang Service `aggregator:9000`. Client API dan analytics-dashboard memanggilnya lewat Traefik, sehingga instance yang tidak sehat berhenti menerima permintaan.
 
 ## Transport dan autentikasi
 
-- Base URL Compose yang direncanakan: `http://aggregator:9000`.
-- Request bisnis wajib membawa `X-Internal-Key`. Nilai kredensial hanya berada pada konfigurasi lokal client-api dan verifikator Aggregator.
-- `X-Correlation-ID` diteruskan dalam satu alur request dan dikembalikan pada respons.
-- Timeout lokal client-api menuju Aggregator: default 1,5 detik. Propagasi deadline lewat header merupakan tambahan, bukan prasyarat.
-- Error JSON: `error`, `message`, dan `correlation_id`. Tidak mengandung detail SQL atau secret.
+| Pemanggil | Kredensial | Rute |
+| --- | --- | --- |
+| Client API | `X-Internal-Key` dari Secret `aggregator` kunci `INTERNAL_KEY` | `/internal/hazards`, `/internal/unprocessed` |
+| analytics-dashboard | `X-Internal-Key` dari Secret `aggregator` kunci `ANALYTICS_KEY` | `/internal/analytics/` |
+| Pemeriksa asisten | `Authorization: Bearer` dari Secret `aggregator` kunci `AUDIT_TOKEN` | `/internal/audit/`, lihat [Audit API](audit.md) |
+
+Kredensial yang benar untuk rute lain ditolak 401 `invalid_credentials`. `X-Correlation-ID` diteruskan dan dikembalikan pada respons. Galat memakai bentuk M1 `{"error":"...","message":"...","correlation_id":"..."}`, kecuali Audit API yang mengikuti Lampiran A.
+
+## Health
+
+| Rute | Arti |
+| --- | --- |
+| `GET /health` | 200 selama proses hidup |
+| `GET /ready` | 200 bila konfigurasi termuat dan instance tidak sedang berhenti. Tidak memeriksa shard, supaya satu shard mati tidak membuat semua instance dianggap tidak sehat |
+| `GET /metrics` | Metrik Prometheus, lihat [metrik](metrics.md) |
+
+Saat menerima SIGTERM, `/ready` langsung membalas 503, lalu instance menunggu `SHUTDOWN_DRAIN` (bawaan 5 detik) sebelum berhenti menerima koneksi.
 
 ## Daftar hazard
 
@@ -16,11 +30,11 @@
 
 | Parameter | Aturan |
 | --- | --- |
-| `type` | Opsional: `SEISMIC` atau `VOLCANIC`; kosong berarti gabungan. |
-| `severity` | Opsional: `NORMAL`, `WASPADA`, `SIAGA`, `AWAS`. |
-| `since` | Opsional: timestamp RFC 3339 UTC, batas bawah inklusif `occurred_at`. |
-| `limit` | Default 100, maksimum 500; harus positif. |
-| `cursor` | Opaque cursor pasangan `occurred_at` dan `hazard_id`, dengan urutan turun. |
+| `type` | Opsional: `SEISMIC`, `VOLCANIC`, `WILDFIRE`, atau `COASTAL` |
+| `severity` | Opsional: `NORMAL`, `WASPADA`, `SIAGA`, `AWAS` |
+| `since` | Opsional, RFC 3339, batas bawah inklusif `occurred_at` |
+| `limit` | Bawaan 100, 1 sampai 500 |
+| `cursor` | Cursor buram pasangan `occurred_at` dan `hazard_id`, dengan urutan turun |
 
 ```json
 {
@@ -29,28 +43,30 @@
   "sources": [
     {"source": "BMKG", "status": "HEALTHY"},
     {"source": "PVMBG", "status": "DOWN", "stale_since": "2026-09-30T01:00:00Z"}
-  ]
+  ],
+  "partial": false,
+  "unavailable_units": []
 }
 ```
 
-`next_cursor` boleh kosong atau tidak disertakan bila halaman berikutnya tidak ada. `data` selalu array. `sources` memuat status sumber yang relevan dengan permintaan; status yang disepakati: `HEALTHY`, `DEGRADED`, `DOWN`.
+Aggregator membaca semua shard bersamaan dengan batas waktu per shard, lalu menggabungkan hasilnya dengan k-way merge. Urutan dan cursor sama dengan M1, jadi halaman berikutnya tetap benar walau data berasal dari beberapa shard.
 
-Objek data berisi seluruh field HazardEvent dalam [kontrak event](hazard-event.md). Proyeksi hak akses client dilakukan oleh client-api. Metadata internal seperti content hash dan version storage tidak ditambahkan ke HazardEvent publik.
-
-Hasil filter kosong tetap 200 dengan array kosong. Apabila sumber belum mempunyai data yang dapat digunakan dan sedang tidak tersedia, endpoint khusus sumber boleh mengembalikan 503 `source_unavailable`. Endpoint gabungan mempertahankan data sumber lain beserta metadata per sumber.
+Bila shard tidak terjangkau, jawaban tetap 200 dengan `partial: true` dan `unavailable_units` terisi, bukan 500. Client API wajib meneruskan kedua field itu. `next_cursor` kosong berarti tidak ada halaman berikutnya. Status sumber untuk `SATELIT` dan `SENSOR_PANTAI` ikut tampil bila sudah pernah dilaporkan.
 
 ## Detail
 
-`GET /internal/hazards/{hazard_id}` mengembalikan field HazardEvent pada level teratas beserta `sources` yang sama dengan metadata daftar, atau 404 `not_found`. Endpoint ini tidak melakukan panggilan ke mock sumber.
+`GET /internal/hazards/{hazard_id}` membaca shard pemilik dari primary, lalu dari replica bila primary tidak menjawab. Balasannya field HazardEvent beserta `sources`, atau 404 `not_found`. Bila kedua salinan tidak terjangkau, balasannya 503 `unit_unavailable` dengan header `Retry-After: 2`.
 
-## Error
+## Pesan gagal dan analitik
 
-| Status | Makna |
+Rute `/internal/unprocessed` dijelaskan di [kontrak ops](ops.md), dan `/internal/analytics/summary` di [kontrak analitik](analytics.md).
+
+## Galat
+
+| Status | Kode |
 | --- | --- |
-| 400 | Parameter/filter/cursor tidak valid. |
-| 401/403 | Kredensial internal tidak valid. |
-| 404 | Hazard tidak ditemukan. |
-| 429 | Penolakan beban terkendali; sertakan `Retry-After`. |
-| 503 | Sumber tanpa data yang bisa digunakan atau dependensi internal belum tersedia. |
-
-Health/readiness berada di luar endpoint bisnis. Detail status readiness ditentukan saat server Aggregator dibuat; client-api tidak boleh menganggap respons health proses sebagai bukti semua query siap.
+| 400 | `invalid_query`, `invalid_type`, `invalid_severity`, `invalid_since`, `invalid_limit`, `invalid_cursor` |
+| 401 | `invalid_credentials` |
+| 404 | `not_found` |
+| 429 | `overloaded`, dengan `Retry-After` |
+| 503 | `unit_unavailable` atau `dependency_unavailable` |
