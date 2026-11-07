@@ -79,7 +79,11 @@ services:
   notifier:
     build: ./services/notifier
     ports: ['127.0.0.1:8092:8092']
-    volumes: [notifier-data:/data]
+    environment:
+      JWT_PUBLIC_KEY_FILE: /run/keys/jwt-public.pem
+    volumes:
+      - notifier-data:/data
+      - ./env/keys/jwt-public.pem:/run/keys/jwt-public.pem:ro
     networks: [bus_net, consumer_net]
     depends_on:
       kafka-init:
@@ -102,6 +106,80 @@ services:
         condition: service_completed_successfully
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8093/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  # P4 and P5 run with: docker compose --profile streams up -d --build
+  # feed-connector needs env/satellite.env; Sensor Pantai and its adapter share the
+  # token in env/sensor-pantai.env (see services/sensor-adapter/README.md).
+  feed-connector:
+    profiles: [streams]
+    build: ./services/feed-connector
+    env_file: ./env/satellite.env
+    environment:
+      KAFKA_BROKERS: kafka:9092
+    ports: ['127.0.0.1:8094:8094']
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    networks: [bus_net, source_net]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8094/health']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  fire-processor:
+    profiles: [streams]
+    build: ./services/fire-processor
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      FIRE_ALLOWED_LATENESS: 6h
+    ports: ['127.0.0.1:8095:8095']
+    volumes: [fire-data:/data]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    networks: [bus_net, consumer_net]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8095/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  sensor-pantai:
+    profiles: [streams]
+    image: sustuna/sensor-pantai@sha256:51fbd90d3891ad6e9f5768ad330ffb65205644cb29e50da65c7538f2e0b4397d
+    env_file: ./env/sensor-pantai.env
+    environment:
+      PANTAI_ADDR: ':8080'
+      PANTAI_PROFILE: practice
+      PANTAI_SPEED: '10'
+      PANTAI_STATE_DIR: /data
+    volumes: [sensor-state:/data]
+    networks: [sensor_net]
+    restart: unless-stopped
+
+  sensor-adapter:
+    profiles: [streams]
+    build: ./services/sensor-adapter
+    env_file: ./env/sensor-pantai.env
+    environment:
+      SENSOR_URL: http://sensor-pantai:8080
+      KAFKA_BROKERS: kafka:9092
+      CURSOR_PATH: /data/cursor
+    ports: ['127.0.0.1:8096:8096']
+    volumes: [sensor-adapter-data:/data]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    networks: [sensor_net, bus_net, consumer_net]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8096/health']
       interval: 5s
       timeout: 3s
       retries: 12
@@ -282,6 +360,9 @@ networks:
   consumer_net:
   bus_net:
     internal: true
+  # Sensor Pantai is reachable only from sensor-adapter.
+  sensor_net:
+    internal: true
 
 volumes:
   pg-shard-1-data:
@@ -292,3 +373,6 @@ volumes:
   dashboard-data:
   notifier-data:
   pemda-data:
+  fire-data:
+  sensor-state:
+  sensor-adapter-data:

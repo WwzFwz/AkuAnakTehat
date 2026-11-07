@@ -15,3 +15,7 @@ resources:
   - apps/aggregator.yaml
   - apps/m1-services.yaml
   - apps/consumers.yaml
+  - apps/alerts.yaml
+  - apps/feed-connector.yaml
+  - apps/fire-processor.yaml
+  - apps/sensor.yaml
