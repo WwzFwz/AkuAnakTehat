@@ -92,3 +92,20 @@ func TestRefIsStableForSameKeys(t *testing.T) {
 		t.Fatalf("refs %s %s %s", first, second, salted)
 	}
 }
+
+func TestCentreDoesNotDependOnMemberOrder(t *testing.T) {
+	g := newGroup(1)
+	g.Ref = "fire-test"
+	for i, lon := range []float64{100.166871, 100.166874, 100.166878, 100.166863, 100.166889, 100.166852} {
+		d := &Detection{Key: string(rune('a' + i)), Satellite: "N", Minute: 10, Latitude: 0.1, Longitude: lon, Confidence: "n"}
+		g.Members[d.Key] = d
+	}
+	first, _, _ := buildPayload(g, fixedArea("Riau"))
+
+	for i := 0; i < 50; i++ {
+		again, _, _ := buildPayload(g, fixedArea("Riau"))
+		if string(again) != string(first) {
+			t.Fatalf("payload changed between builds: %s vs %s", first, again)
+		}
+	}
+}

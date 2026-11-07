@@ -81,7 +81,9 @@ func buildPayload(g *Group, areas Areas) ([]byte, string, error) {
 		return nil, "", err
 	}
 	if len(g.Members) > 0 {
-		describeMembers(&event, members(g), areas)
+		// Members are summed in key order: float addition depends on order, and map
+		// order would let the rounded centre differ between two runs of the same data.
+		describeMembers(&event, sortedByKey(members(g)), areas)
 	}
 	event.Attributes.FireStatus = fireStatus(g)
 	event.Attributes.MergedInto = g.MergedInto

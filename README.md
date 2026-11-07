@@ -30,9 +30,9 @@ Sistem memisahkan empat alur agar kegagalan di satu sisi tidak langsung menghamb
 | [Aggregator](services/aggregator/README.md) | Leader, polling, ingest, query lintas shard, relay, dan Audit API | Pemilik 3 shard PostgreSQL | `aggregator` |
 | [Client API](services/client-api/README.md) | JWT, scope, proyeksi, kelas prioritas, dan `POST /field-reports` | Tidak persisten | `api` |
 | [Auth Service](services/auth-service/README.md) | Access token dan rotasi refresh token | Pemilik Redis | `api` |
-| `feed-connector` *(belum tersedia)* | Membaca Feed Satelit dan menulis deteksi ke Kafka | Posisi di Kafka | `other` |
-| `fire-processor` *(belum tersedia)* | Membentuk kebakaran dari deteksi hotspot | SQLite sendiri | `broker` |
-| `sensor-adapter` *(belum tersedia)* | Validasi Sensor Pantai dan circuit breaker | Tidak persisten | `other` |
+| `feed-connector` | Membaca Feed Satelit dan menulis deteksi ke Kafka | Posisi di Kafka | `other` |
+| `fire-processor` | Membentuk kebakaran dari deteksi hotspot | SQLite sendiri | `broker` |
+| `sensor-adapter` | Validasi Sensor Pantai, circuit breaker, dan jalur event kritis | Cursor di hostPath | `other` |
 | Sensor Pantai | Image dari asisten | Milik image | `sensor` |
 | `analytics-dashboard` *(belum tersedia)* | Halaman agregasi per jenis bahaya | Tidak persisten | `other` |
 | [Dashboard Updater](services/dashboard-updater/README.md) | View hazard versi terbaru | SQLite sendiri | `consumer` |
@@ -68,9 +68,9 @@ AkuAnakTehat/
 |   |-- client-api/          # API publik, scope, kelas prioritas, laporan lapangan
 |   |-- bmkg-mock/           # Gempa dan warning tsunami sintetis
 |   |-- pvmbg-mock/          # Vulkanik, mode skema, delay, outage
-|   |-- feed-connector/      # Belum tersedia: SSE ke Kafka
-|   |-- fire-processor/      # Belum tersedia: pembentukan kebakaran
-|   |-- sensor-adapter/      # Belum tersedia: isolasi Sensor Pantai
+|   |-- feed-connector/      # SSE Feed Satelit ke Kafka
+|   |-- fire-processor/      # Pembentukan kebakaran dengan watermark
+|   |-- sensor-adapter/      # Isolasi Sensor Pantai dan jalur kritis
 |   |-- analytics-dashboard/ # Belum tersedia: dashboard analitik
 |   |-- dashboard-updater/   # View event di SQLite
 |   |-- notifier/            # Jalur kritis dan deduplikasi
@@ -122,6 +122,13 @@ docker compose ps
 ```
 
 Bootstrap membuat kredensial lokal di `env/`, yang diabaikan Git, dan mempertahankan secret yang sudah ada. Di Windows, gunakan `powershell -NoProfile -File scripts/secrets/generate.ps1`. Compose menjalankan tiga shard PostgreSQL dan satu broker Kafka di satu mesin, jadi tidak dipakai untuk membuktikan kehilangan node. Katalog sintetis dimuat dengan `docker compose --profile tools run --rm --build catalog-loader -count 30000 -seed 42`.
+
+Layanan P4 dan P5 berjalan di profil `streams`. Profil ini butuh `env/satellite.env` berisi `SATELLITE_BASE_URL` dan `SATELLITE_TOKEN` dari asisten, serta `env/sensor-pantai.env` berisi token Sensor Pantai yang sama di dua variabel. Kedua berkas diabaikan Git.
+
+```sh
+t=$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n'); printf 'SENSOR_TOKEN=%s\nPANTAI_AUTH_TOKEN=%s\n' "$t" "$t" > env/sensor-pantai.env
+docker compose --profile streams up -d --build
+```
 
 ### Cluster demo dari kondisi awal
 
@@ -197,6 +204,11 @@ Kredensial disimpan sebagai Secret dan konfigurasi lain sebagai ConfigMap atau n
 | [BMKG Mock](services/bmkg-mock/README.md) | Manifest dan Secret `mocks` | `HTTP_ADDR`, `GENERATION_INTERVAL`, `BMKG_FIXED_DELAY`, `BMKG_KEY_HASH` |
 | [PVMBG Mock](services/pvmbg-mock/README.md) | Manifest dan Secret `mocks` | `HTTP_ADDR`, `GENERATION_INTERVAL`, `PVMBG_DELAY_MIN`, `PVMBG_DELAY_MAX`, `ADMIN_KEY_REQUIRED`, `PVMBG_TOKEN_HASH`, `ADMIN_KEY_HASH` |
 | [Dashboard Updater](services/dashboard-updater/README.md), [Notifier](services/notifier/README.md), [Pemda Portal](services/pemda-portal/README.md) | Manifest | `HTTP_ADDR`, `SQLITE_PATH`, `KAFKA_BROKERS` |
+| Notifier, jalur kritis dan stream peringatan | Manifest dan Secret `jwt-keys` | `KAFKA_CRITICAL_TOPIC`, `KAFKA_CRITICAL_GROUP_ID`, `JWT_PUBLIC_KEY_FILE`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_LEEWAY`, `ALERT_WINDOW`, `ALERT_RESEND_INTERVAL`, `ALERT_HEARTBEAT_INTERVAL`, `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| [feed-connector](services/feed-connector/README.md) | Manifest dan Secret `satellite-feed` | `HTTP_ADDR`, `KAFKA_BROKERS`, `KAFKA_TOPIC`, `KAFKA_INGEST_TOPIC`, `KAFKA_TRANSACTIONAL_ID`, `FEED_START_OFFSET`, `FEED_BATCH_SIZE`, `FEED_FLUSH_INTERVAL`, `FEED_IDLE_TIMEOUT`, `FEED_BACKOFF_MIN`, `FEED_BACKOFF_MAX`, `FEED_SESSION_INTERVAL`, `FEED_STATUS_INTERVAL`, `FEED_STALE_AFTER`, `FEED_DOWN_AFTER`, `OTEL_EXPORTER_OTLP_ENDPOINT`, serta `SATELLITE_BASE_URL` dan `SATELLITE_TOKEN` dari Secret |
+| [fire-processor](services/fire-processor/README.md) | Manifest | `HTTP_ADDR`, `SQLITE_PATH`, `KAFKA_BROKERS`, `KAFKA_SOURCE_TOPIC`, `KAFKA_INGEST_TOPIC`, `FIRE_ALLOWED_LATENESS`, `FIRE_BATCH_SIZE`, `FIRE_STATS_INTERVAL`, `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| [sensor-adapter](services/sensor-adapter/README.md) | Manifest dan Secret `sensor-pantai` | `HTTP_ADDR`, `SENSOR_URL`, `CURSOR_PATH`, `KAFKA_BROKERS`, `KAFKA_CRITICAL_TOPIC`, `KAFKA_INGEST_TOPIC`, `SENSOR_REQUEST_TIMEOUT`, `SENSOR_POLL_INTERVAL`, `SENSOR_MIN_GAP`, `SENSOR_PAGE_SIZE`, `SENSOR_STATION_REFRESH`, `SENSOR_STATUS_INTERVAL`, `SENSOR_STALE_AFTER`, `SENSOR_BREAKER_FAILURES`, `SENSOR_BREAKER_OPEN_MIN`, `SENSOR_BREAKER_OPEN_MAX`, `SENSOR_QUALITIES`, `SENSOR_SEA_LEVEL_MIN_M`, `SENSOR_SEA_LEVEL_MAX_M`, `SENSOR_WAVE_MIN_M`, `SENSOR_WAVE_MAX_M`, `SENSOR_FUTURE_TOLERANCE`, `OTEL_EXPORTER_OTLP_ENDPOINT`, serta `SENSOR_TOKEN` dari Secret |
+| Sensor Pantai (image asisten) | Manifest, Secret `sensor-pantai`, dan Secret opsional `sensor-pantai-exam` | `PANTAI_ADDR`, `PANTAI_PROFILE`, `PANTAI_SPEED`, `PANTAI_STATE_DIR`, `PANTAI_KEY_FILE`, serta `PANTAI_AUTH_TOKEN` dari Secret `sensor-pantai` (kunci `SENSOR_TOKEN`) |
 | PostgreSQL (Spilo dan Patroni) | ConfigMap `patroni-config` dan Secret `postgres-superuser` | `KUBERNETES_ROLE_LABEL`, `PATRONI_KUBERNETES_LEADER_LABEL_VALUE`, `SPILO_CONFIGURATION`, dan variabel Spilo lain di [deploy/base/stores/postgres](deploy/base/stores/postgres), serta `PGPASSWORD_SUPERUSER` dan `PGPASSWORD_STANDBY` |
 | Redis | Secret `auth-store` | `REDIS_PASSWORD` |
 | Kafka | ConfigMap `kafka-config` | `KAFKA_DEFAULT_REPLICATION_FACTOR`, `KAFKA_MIN_INSYNC_REPLICAS`, `KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR`, `KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR`, `KAFKA_TRANSACTION_STATE_LOG_MIN_ISR`, `KAFKA_MESSAGE_MAX_BYTES`, dan pengaturan listener KRaft di [deploy/base/kafka](deploy/base/kafka/kafka.yaml) |
@@ -209,7 +221,7 @@ Skrip pemasangan dan deploy membaca variabel berikut.
 | `scripts/cluster/create-vms.ps1` | `-Iso`, `-Only`, `-PublicKey`, `-Bridge`, `-Addresses`, `-PrefixLength` (bawaan 24), `-BaseFolder`, `-HostOnlyAdapter`, `-DiskMb` |
 | `scripts/cluster/install-k3s.sh`, `join-node.sh` | `K3S_VERSION` (bawaan `v1.31.6+k3s1`), `FLANNEL_IFACE` (bawaan `enp0s8`) |
 | `scripts/deploy/build-images.sh`, `load-catalog.sh` | `REGISTRY` (bawaan `ghcr.io/wwzfwz`), `TAG` (bawaan `milestone-2`) |
-| `scripts/deploy/deploy.sh` | `AUDIT_TOKEN`, untuk mengganti token Audit dengan token dari asisten |
+| `scripts/deploy/deploy.sh` | `AUDIT_TOKEN`, untuk mengganti token Audit dengan token dari asisten. Secret `satellite-feed` dibuat dari `env/satellite.env`, dan Secret `sensor-pantai` dari `env/sensor-pantai.env` atau token acak yang dibuat sekali |
 
 ### Konfigurasi load test
 
@@ -265,19 +277,35 @@ Endpoint admin PVMBG Mock hanya bisa dicapai dari dalam cluster, jadi dibuka dul
 | 5. Hanya BNPB Internal Ops | Ulangi permintaan kriteria 2 dengan token `media` atau `field-team` | Jawaban 403 |
 | 6. Laporan 202 tidak hilang | `kubectl -n $NS scale deployment/aggregator --replicas=0`, kirim `curl -X POST -H "Authorization: Bearer $FIELD" -H "Content-Type: application/json" -d @laporan.json "$ENTRY/field-reports"` dua kali dengan `report_id` yang sama ([contoh body](docs/api/field-reports.md)), lalu kembalikan ke `--replicas=3` | Kedua kiriman dibalas 202, dan laporan tersimpan tepat sekali setelah Aggregator hidup |
 
-### P4 dan P5
+### P4, feed satelit
 
-| Skenario | Perintah | Perilaku yang diperiksa |
+Metrik layanan stream dibuka dengan `kubectl -n $NS port-forward deployment/feed-connector 8094:8094`, `deployment/fire-processor 8095:8095`, dan `deployment/aggregator 9000:9000`, masing-masing di terminal sendiri. Arti setiap metrik ada di [kontrak metrik](docs/api/metrics.md).
+
+| Kriteria | Perintah | Yang diperiksa |
 | --- | --- | --- |
-| P4, feed satelit | Belum tersedia | Kebakaran sesuai definisi, keterlambatan, retract, percepatan 60 kali, dan pemulihan pemroses. |
-| P5, Sensor Pantai | Belum tersedia | Nol event kritis hilang, circuit breaker, Tim Lapangan tetap dilayani, dan pemulihan tanpa intervensi. |
+| 1. Hotspot menjadi satu WILDFIRE | `curl -H "Authorization: Bearer $AUDIT_TOKEN" "$ENTRY/internal/audit/events?source=SATELIT&limit=20"` dan `curl localhost:8095/stats` | Satu kebakaran bisa berisi deteksi dari beberapa satelit (`attributes.satellites`), dan deteksi tunggal dilaporkan di `single_detections` |
+| 2. Waktu satelit dan batas terlambat | `curl -s localhost:8095/stats` dan `curl -s localhost:8095/metrics \| grep bnpb_fire_late_detections_total` | Batas terlambat adalah `FIRE_ALLOWED_LATENESS` (6 jam). Deteksi yang melewatinya disimpan dan dihitung di `late_detections` |
+| 3. Update dan retract memperbarui event yang ada | `curl -H "Authorization: Bearer $OPS" "$ENTRY/v1/hazards?type=WILDFIRE&limit=50"`, lalu baca satu kebakaran dengan `$ENTRY/v1/hazards/<id>` | `attributes.fire_status` bernilai `shrunk`, `retracted`, atau `merged` pada `hazard_id` yang sama, bukan event baru |
+| 4. Percepatan 60 kali | Hapus pod konektor agar backlog diputar ulang dari offset terakhir, lalu pantau `curl -s localhost:8094/metrics \| grep -E "bnpb_feed_(offset\|latest_offset)"` dan `curl -s localhost:8095/metrics \| grep bnpb_fire_processing` | `bnpb_feed_offset` menyusul `bnpb_feed_latest_offset` dan `bnpb_fire_processing_lag_records` kembali mendekati 0. p95 dibaca dari `bnpb_ingest_lag_seconds{kind="canonical_hazard",source="SATELIT"}` di `localhost:9000/metrics` |
+| 5. Pemroses mati di tengah proses | `curl -H "Authorization: Bearer $AUDIT_TOKEN" "$ENTRY/internal/audit/checksum?source=SATELIT"`, lalu `kubectl -n $NS delete pod -l app.kubernetes.io/name=fire-processor` dan `kubectl -n $NS logs deploy/fire-processor \| grep restored` | Pemroses melanjutkan dari offset yang tersimpan. `cmd/fire-replay` membuktikan bahwa input yang sama selalu menghasilkan berkas HazardEvent yang identik ([bukti](docs/evidence/m2-streams-2026-11-07/p4-reference.md)) |
+| 6. Perbandingan dengan referensi | `AUDIT_TOKEN=$AUDIT_TOKEN python services/fire-processor/scripts/fire_compare.py --audit-url $ENTRY --reference <referensi.json>` | Selisih per kebakaran dan dugaan penyebabnya. Sebelum referensi asisten tersedia, `scripts/fire_reference.py` membangun referensi batch sendiri |
+| 7. Feed live | `kubectl -n $NS logs -f deploy/feed-connector` dan `curl -s localhost:8094/metrics \| grep bnpb_feed_offset` | Offset terus naik dan HazardEvent SATELIT baru muncul di Audit API |
+| 8. Putus dan menyambung | `kubectl -n $NS delete pod -l app.kubernetes.io/name=feed-connector`, lalu `kubectl -n $NS logs deploy/feed-connector \| grep feed_connect` | Konektor baru mulai dari offset tepat setelah yang terakhir di-commit, dan `bnpb_feed_gaps_total` tetap 0 |
 
-Skenario latihan Tester Agent dijalankan seperti berikut.
+### P5, Sensor Pantai
 
-```sh
-kubectl exec -n tester-agent daemonset/tester-agent -- /app list
-kubectl exec -n tester-agent daemonset/tester-agent -- /app run practice <nama>
-```
+Metrik dibuka dengan `kubectl -n $NS port-forward deployment/sensor-adapter 8096:8096` dan `deployment/notifier 8092:8092`. Kontrak Sensor Pantai yang dipakai masih disimpulkan dari image, lihat [catatan P5](docs/laporan-m2/catatan-p5-sensor-pantai.md).
+
+| Kriteria | Perintah | Yang diperiksa |
+| --- | --- | --- |
+| 1. Nol event kritis hilang dan p95 paling lama 5 detik | Perangkat Tim Lapangan menyambung dengan `curl -N -H "Authorization: Bearer $FIELD" -H "X-Device-ID: cli-1" $ENTRY/v1/alerts/stream` dan membalas tiap peringatan dengan `curl -X POST -H "Authorization: Bearer $FIELD" -H "X-Device-ID: cli-1" $ENTRY/v1/alerts/<alert_id>/receipt`. Rekonsiliasi dengan `curl localhost:8092/alerts?limit=1000` | Setiap event kritis (`bnpb_sensor_critical_published_total`) punya tanda terima, dan `bnpb_alert_delivery_seconds{path="critical"}` di `localhost:8092/metrics` memenuhi target ([kontrak peringatan](docs/api/alerts.md)) |
+| 2. Pelanggar kontrak disisihkan | `curl -H "Authorization: Bearer $OPS" "$ENTRY/v1/ops/unprocessed?source=SENSOR_PANTAI"` dan `curl -s localhost:8096/metrics \| grep bnpb_sensor_violations_total` | Data pelanggar tersimpan di `unprocessed` beserta alasannya dan tidak menjadi HazardEvent |
+| 3. Sumber lain tetap memenuhi latensi M1 | `kubectl -n $NS scale deployment/sensor-pantai --replicas=0`, lalu `curl -w '%{time_total}\n' -o /dev/null -H "Authorization: Bearer $OPS" "$ENTRY/v1/hazards?type=SEISMIC&limit=20"` atau skenario k6 di `scripts/loadtest` | Waktu jawab data BMKG tetap di bawah 300 ms |
+| 4. Permintaan ke sensor tidak melonjak dan klien dijawab cepat | Saat Sensor Pantai mati: `curl localhost:8096/status` dan `curl -s localhost:8096/metrics \| grep bnpb_sensor_requests_total`, lalu `curl -w '%{time_total}\n' -H "Authorization: Bearer $OPS" "$ENTRY/v1/hazards?type=COASTAL&limit=5"`. Pulihkan dengan `--replicas=1` | Breaker terbuka dan hanya meloloskan satu probe, `short_circuited` bertambah, dan jawaban klien cepat dengan `sources` berstatus `DOWN` beserta `stale_since`. Setelah sensor kembali, breaker menutup sendiri |
+| 5. Tim Lapangan tetap dilayani saat beban berlebih | Skenario k6 di `scripts/loadtest` dengan token Media dan Tim Lapangan | Permintaan Media ditolak terkontrol dengan 429 lebih dulu |
+| 6. Kombinasi kegagalan tanpa intervensi | `kubectl exec -n tester-agent daemonset/tester-agent -- /app run practice <nama>` | Semua layanan pulih sendiri dalam window pemulihan |
+| 7. Penjelasan berdasarkan bukti | Dashboard Grafana, `kubectl -n $NS logs deploy/sensor-adapter`, dan `kubectl -n $NS logs deploy/notifier \| grep <correlation_id>` | Status breaker, umur data, dan perjalanan satu event kritis dari `sensor-obs-<id>` sampai tanda terima |
+| 8. Target keandalan | `curl -s localhost:8092/metrics \| grep -E "bnpb_alert_delivery_seconds\|bnpb_alerts_pending_receipt"` | Pemakaian error budget terhadap SLO 99% peringatan kritis terkonfirmasi dalam 5 detik dan 0 tanpa tanda terima |
 
 ### Pemulihan setelah pengujian
 

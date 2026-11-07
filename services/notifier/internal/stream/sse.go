@@ -51,7 +51,7 @@ func (s *session) loop(ctx context.Context, updates <-chan alerts.Alert) {
 		case <-ctx.Done():
 			return
 		case alert := <-updates:
-			err = s.send(alert)
+			err = s.push(alert)
 		case <-resend.C:
 			err = s.resendDue(ctx)
 		case <-heartbeat.C:
@@ -63,6 +63,18 @@ func (s *session) loop(ctx context.Context, updates <-chan alerts.Alert) {
 	}
 }
 
+// push writes a new critical alert at once. A regular alert waits for the next
+// resend pass, so a burst of regular alerts never fills the connection ahead of a
+// critical one.
+func (s *session) push(alert alerts.Alert) error {
+	if alert.Path != alerts.PathCritical {
+		return nil
+	}
+	return s.send(alert)
+}
+
+// resendDue writes every due critical alert and at most RegularBatch regular ones,
+// critical first because Pending returns them first.
 func (s *session) resendDue(ctx context.Context) error {
 	queryCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -70,9 +82,16 @@ func (s *session) resendDue(ctx context.Context) error {
 	if err != nil {
 		return s.comment("store_unavailable")
 	}
+	regular := 0
 	for _, alert := range pending {
 		if last, ok := s.sent[alert.ID]; ok && s.deps.Now().Sub(last) < s.deps.Resend {
 			continue
+		}
+		if alert.Path != alerts.PathCritical {
+			if regular >= s.deps.RegularBatch {
+				continue
+			}
+			regular++
 		}
 		if err = s.send(alert); err != nil {
 			return err

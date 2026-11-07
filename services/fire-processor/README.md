@@ -34,6 +34,14 @@ Bila disk node hilang, pod mulai dengan SQLite kosong dan membaca ulang topik me
 | Titik pusat memakai rata-rata aritmetika koordinat | Bila referensi memakai bobot FRP, koordinat dan `area_name` dekat batas provinsi bisa berbeda |
 | Tabel provinsi buatan sendiri | `area_name` berbeda tidak memengaruhi pencocokan, hanya isi field |
 
+Sebelum referensi asisten tersedia, `scripts/fire_reference.py` membangun referensi batch independen dari berkas SSE yang disimpan, dan `cmd/fire-replay` memutar berkas yang sama lewat engine layanan tanpa Kafka. Pada feed latihan lengkap (827.320 kejadian), 13.000 dari 13.000 kebakaran cocok persis. Lihat [bukti P4.6](../../docs/evidence/m2-streams-2026-11-07/p4-reference.md).
+
+```bash
+go run ./cmd/fire-replay -in feed.sse -out fires.json
+python scripts/fire_reference.py feed.sse reference.json
+python scripts/fire_compare.py --ours fires.json --reference reference.json
+```
+
 Jalankan skrip dengan token audit di variabel lingkungan:
 
 ```bash
