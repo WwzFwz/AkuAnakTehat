@@ -14,6 +14,7 @@ resources:
   - kafka/kafka.yaml
   - apps/aggregator.yaml
   - apps/m1-services.yaml
+  - apps/client-api-autoscaling.yaml
   - apps/consumers.yaml
   - apps/alerts.yaml
   - apps/feed-connector.yaml

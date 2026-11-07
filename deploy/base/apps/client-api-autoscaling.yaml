@@ -1,0 +1,32 @@
+# Client API follows the load by itself (bonus "kapasitas yang menyesuaikan diri"). k3s
+# ships metrics-server, so CPU use against the 200m request is enough to drive it.
+# The Aggregator is left out on purpose: P2.6 changes its instances by hand (3, 5, 2),
+# which an autoscaler would undo.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: client-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: client-api
+  # Two instances keep the public API up when one node is lost; five at 256Mi each
+  # still fit the three nodes.
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    # Adds up to two pods every 15 s when load rises, and removes at most one pod per
+    # minute after a minute of lower load, so a short dip does not drop capacity and
+    # the preStop sleep has time to drain each removed pod.
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies: [{ type: Pods, value: 2, periodSeconds: 15 }]
+    scaleDown:
+      stabilizationWindowSeconds: 60
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]
