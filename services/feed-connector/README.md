@@ -1,6 +1,6 @@
 # feed-connector
 
-[Peta repository](../../README.md) · [Kontrak topik](../../docs/api/topics.md#bnpbsatelliteraw-v1) · [Metrik](../../docs/api/metrics.md)
+[Peta repository](../../README.md) · [Kontrak topik](../../docs/api/topics.md#bnpbsatelliterawv1) · [Metrik](../../docs/api/metrics.md)
 
 Membaca aliran SSE Feed Satelit dan menulis setiap kejadian sebagai satu pesan ke `bnpb.satellite.raw.v1`. Konektor tidak mengubah isi kejadian, sehingga fire-processor bisa memproses ulang aliran yang sama kapan saja.
 
