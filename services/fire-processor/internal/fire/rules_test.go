@@ -1,0 +1,82 @@
+package fire
+
+import "testing"
+
+func TestHazardIDMatchesContractExample(t *testing.T) {
+	id := HazardID("fire-0a41c7")
+
+	if id != "3d6579af-1817-554e-9074-8530f89a72e2" {
+		t.Fatalf("hazard_id %s", id)
+	}
+}
+
+func TestSeverityThresholds(t *testing.T) {
+	cases := []struct {
+		count int
+		frp   int64
+		want  string
+	}{
+		{2, 0, SeverityWaspada}, {6, 0, SeveritySiaga}, {2, 3000, SeveritySiaga}, {20, 0, SeverityAwas},
+		{2, 10000, SeverityAwas}, {5, 2999, SeverityWaspada},
+	}
+	for _, c := range cases {
+		if got := Severity(c.count, c.frp); got != c.want {
+			t.Fatalf("Severity(%d, %d) = %s, want %s", c.count, c.frp, got, c.want)
+		}
+	}
+}
+
+func TestDistanceOfOneHundredthDegreeLatitude(t *testing.T) {
+	km := DistanceKM(Point{0, 0}, Point{0.01, 0})
+
+	if km < 1.111 || km > 1.112 {
+		t.Fatalf("distance %f", km)
+	}
+}
+
+func TestClockUsesMedianSatellite(t *testing.T) {
+	clock := NewClock(60)
+	clock.ObserveDetection("N", 1000)
+	clock.ObserveDetection("N20", 1010)
+
+	clock.ObserveDetection("N21", 5000)
+
+	if clock.Watermark != 1010-60 {
+		t.Fatalf("watermark %d", clock.Watermark)
+	}
+}
+
+func TestClockHeartbeatMovesWatermarkWhileSilent(t *testing.T) {
+	clock := NewClock(60)
+	clock.ObserveHeartbeat(600)
+	clock.ObserveDetection("N", 1000)
+
+	clock.ObserveHeartbeat(600 + 30*60)
+
+	if clock.Watermark != 1000+30-60 {
+		t.Fatalf("watermark %d", clock.Watermark)
+	}
+}
+
+func TestClockWatermarkNeverMovesBack(t *testing.T) {
+	clock := NewClock(60)
+	clock.ObserveHeartbeat(600)
+	clock.ObserveDetection("N", 1000)
+	clock.ObserveHeartbeat(600 + 30*60)
+
+	clock.ObserveDetection("N", 1001)
+
+	if clock.Watermark != 1000+30-60 {
+		t.Fatalf("watermark %d", clock.Watermark)
+	}
+}
+
+func TestRefIsStableForSameKeys(t *testing.T) {
+	keys := []string{"a", "b"}
+
+	first, second, salted := refFor(keys, 0), refFor(keys, 0), refFor(keys, 1)
+
+	if first != second || first == salted || len(first) != len("fire-")+12 {
+		t.Fatalf("refs %s %s %s", first, second, salted)
+	}
+}
