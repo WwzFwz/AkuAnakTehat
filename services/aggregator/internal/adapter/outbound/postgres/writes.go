@@ -29,8 +29,10 @@ FROM (SELECT CASE WHEN bool_and(healthy) THEN 'HEALTHY'
   FROM source_endpoint_status WHERE source = $1) s
 WHERE source_status.source = $1`
 
+	// The casts are required: $3 is both a column value and a CASE result, and without
+	// them PostgreSQL deduces timestamptz for one use and text for the other.
 	sqlSourceStatus = `INSERT INTO source_status (source, status, last_attempt_at, last_success_at, stale_since, last_error)
-VALUES ($1, $2, $3, CASE WHEN $2 = 'HEALTHY' THEN $3 END, $4, NULLIF($5, ''))
+VALUES ($1, $2::text, $3::timestamptz, CASE WHEN $2::text = 'HEALTHY' THEN $3::timestamptz END, $4::timestamptz, NULLIF($5::text, ''))
 ON CONFLICT (source) DO UPDATE SET status = excluded.status, last_attempt_at = excluded.last_attempt_at,
   last_success_at = COALESCE(excluded.last_success_at, source_status.last_success_at),
   stale_since = excluded.stale_since, last_error = excluded.last_error

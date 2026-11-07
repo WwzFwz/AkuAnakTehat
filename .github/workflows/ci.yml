@@ -38,6 +38,14 @@ jobs:
           docker compose config --quiet
       - name: Start foundation stack
         run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Prepare every Aggregator statement on a migrated shard
+        run: |
+          set -a; . env/postgres.env; set +a
+          docker run --rm --network bnpb-m2_store_net \
+            -e AGGREGATOR_TEST_DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@pg-shard-1:5432/$POSTGRES_DB?sslmode=disable" \
+            -e GOTOOLCHAIN=local -e GOTELEMETRY=off -e GOWORK=off \
+            -v "$PWD/services/aggregator:/src:ro" -w /src golang:1.24.2 \
+            go test ./internal/adapter/outbound/postgres/ -run TestEveryStatementPreparesOnTheMigratedSchema -count=1 -v
       - name: Test HTTP contracts, refresh rotation, and persistence
         env:
           GOTELEMETRY: 'off'
