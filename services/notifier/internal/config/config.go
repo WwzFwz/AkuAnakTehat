@@ -13,6 +13,14 @@ type Config struct {
 	Brokers                                []string
 	Timeout                                time.Duration
 	Attempts                               int
+	Alerts                                 Alerts
+}
+
+// Alerts configures the critical path and the alert stream of docs/api/alerts.md.
+type Alerts struct {
+	CriticalTopic, CriticalGroup      string
+	PublicKeyFile, Issuer, Audience   string
+	Leeway, Window, Resend, Heartbeat time.Duration
 }
 
 func Load() (Config, error) {
@@ -25,6 +33,9 @@ func Load() (Config, error) {
 	c.Attempts, err = strconv.Atoi(value("MAX_ATTEMPTS", "3"))
 	if err != nil || c.Attempts < 1 || c.Attempts > 5 {
 		return c, errors.New("invalid MAX_ATTEMPTS (1..5)")
+	}
+	if c.Alerts, err = loadAlerts(); err != nil {
+		return c, err
 	}
 	if c.Topic == c.DLQ {
 		return c, errors.New("source and DLQ topics must differ")
@@ -42,4 +53,28 @@ func value(k, d string) string {
 		return v
 	}
 	return d
+}
+
+func loadAlerts() (Alerts, error) {
+	a := Alerts{CriticalTopic: value("KAFKA_CRITICAL_TOPIC", "bnpb.coastal.critical.v1"),
+		CriticalGroup: value("KAFKA_CRITICAL_GROUP_ID", "bnpb-notifier-critical"), PublicKeyFile: os.Getenv("JWT_PUBLIC_KEY_FILE"),
+		Issuer: value("JWT_ISSUER", "bnpb-auth"), Audience: value("JWT_AUDIENCE", "bnpb-api")}
+	bounds := []struct {
+		key, fallback string
+		low, high     time.Duration
+		target        *time.Duration
+	}{
+		{"JWT_LEEWAY", "60s", 0, 5 * time.Minute, &a.Leeway},
+		{"ALERT_WINDOW", "6h", time.Minute, 7 * 24 * time.Hour, &a.Window},
+		{"ALERT_RESEND_INTERVAL", "3s", 500 * time.Millisecond, time.Minute, &a.Resend},
+		{"ALERT_HEARTBEAT_INTERVAL", "15s", time.Second, 5 * time.Minute, &a.Heartbeat},
+	}
+	for _, b := range bounds {
+		parsed, err := time.ParseDuration(value(b.key, b.fallback))
+		if err != nil || parsed < b.low || parsed > b.high {
+			return a, errors.New("invalid " + b.key)
+		}
+		*b.target = parsed
+	}
+	return a, nil
 }
