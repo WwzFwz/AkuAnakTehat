@@ -96,7 +96,7 @@ func (p *Publisher) record(ctx context.Context, event relay.Event) *kgo.Record {
 		{Key: headerMessageID, Value: []byte("feed:" + offset)},
 		{Key: headerKind, Value: []byte(event.Name)},
 		{Key: headerSource, Value: []byte(sourceSatelit)},
-		{Key: headerReceivedAt, Value: []byte(event.ReceivedAt.Format(time.RFC3339Nano))},
+		{Key: headerReceivedAt, Value: []byte(event.ReceivedAt.UTC().Format(time.RFC3339Nano))},
 		{Key: headerCorrelationID, Value: []byte("feed-" + offset)},
 		{Key: headerContentType, Value: []byte("application/json")},
 		{Key: headerFeedOffset, Value: []byte(offset)},
