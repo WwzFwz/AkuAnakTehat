@@ -50,6 +50,9 @@ spec:
             - name: INTERNAL_KEY
               valueFrom: { secretKeyRef: { name: aggregator, key: INTERNAL_KEY } }
           ports: [{ name: http, containerPort: 8080 }]
+          # The service stops at SIGTERM, so the pod waits until Traefik and
+          # kube-proxy have dropped its endpoint and no new request reaches it.
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
           readinessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 2 }
           livenessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 10 }
           resources:
@@ -98,6 +101,7 @@ spec:
             - name: REDIS_PASSWORD
               valueFrom: { secretKeyRef: { name: auth-store, key: REDIS_PASSWORD } }
           ports: [{ name: http, containerPort: 8090 }]
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
           readinessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 5 }
           resources:
             requests: { memory: 128Mi, cpu: 100m }
