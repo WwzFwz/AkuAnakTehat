@@ -15,6 +15,7 @@ import (
 	"example.com/akuanaktehat/notifier/internal/contract"
 	"example.com/akuanaktehat/notifier/internal/dlq"
 	"example.com/akuanaktehat/notifier/internal/observability"
+	"example.com/akuanaktehat/notifier/internal/offsets"
 )
 
 // Settings name the topic, group, and DLQ, and the collaborators of the consumer.
@@ -24,6 +25,7 @@ type Settings struct {
 	Group    string
 	DLQ      string
 	Raiser   Raiser
+	Offsets  offsets.Store
 	Logger   *slog.Logger
 	Consumed func(outcome string, count int)
 }
@@ -33,8 +35,9 @@ type Raiser interface {
 	Raise(ctx context.Context, a alerts.Alert, correlationID string) (bool, error)
 }
 
-// Consumer commits an offset only after the alert row is stored, so a crash replays
-// the record and the UNIQUE row absorbs the repeat: no critical event is lost.
+// Consumer stores the next offset in SQLite only after the alert row is stored, so a
+// crash replays the record and the UNIQUE row absorbs the repeat: no critical event
+// is lost. Assigned partitions resume from SQLite, so a lost file replays the topic.
 type Consumer struct {
 	client   *kgo.Client
 	settings Settings
@@ -45,7 +48,7 @@ type Consumer struct {
 
 // New joins the group with read_committed and manual commits.
 func New(settings Settings) (*Consumer, error) {
-	client, err := kgo.NewClient(kgo.SeedBrokers(settings.Brokers...), kgo.ConsumerGroup(settings.Group),
+	client, err := kgo.NewClient(offsets.Adjust(settings.Offsets), kgo.SeedBrokers(settings.Brokers...), kgo.ConsumerGroup(settings.Group),
 		kgo.ConsumeTopics(settings.Topic), kgo.DisableAutoCommit(), kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.BlockRebalanceOnPoll(), kgo.FetchMaxWait(500*time.Millisecond),
 		kgo.RequiredAcks(kgo.AllISRAcks()), kgo.SessionTimeout(10*time.Second), kgo.DialTimeout(3*time.Second))
@@ -97,6 +100,15 @@ func (c *Consumer) apply(ctx context.Context, record *kgo.Record) error {
 		"kafka.consume "+c.settings.Topic, attribute.String("bnpb.correlation_id", header(record, "correlation_id")),
 		attribute.String("bnpb.hazard_id", string(record.Key)), attribute.String("bnpb.source", "SENSOR_PANTAI"))
 	defer span.End()
+	err := c.raise(ctx, record)
+	if err == nil {
+		err = c.settings.Offsets.SaveOffset(ctx, offsets.Of(record))
+	}
+	return err
+}
+
+// raise stores the alert, or sends a record that is not a critical event to the DLQ.
+func (c *Consumer) raise(ctx context.Context, record *kgo.Record) error {
 	hazard, err := contract.DecodeCanonical(record.Key, record.Value)
 	if err != nil {
 		c.consumed("error", 1)

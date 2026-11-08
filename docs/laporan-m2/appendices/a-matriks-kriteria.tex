@@ -30,7 +30,21 @@ P3.3 & Pemeriksaan body bertahap & \ref{sec:p3} & Menunggu bukti\\
 P3.4 & \texttt{SCHEMA\_ADAPTATIONS} dan proses ulang & \ref{sec:p3} & Menunggu bukti\\
 P3.5 & \en{Scope} \texttt{ops:failed:read} dan \texttt{ops:failed:write} & \ref{sec:p3} & Menunggu bukti\\
 P3.6 & 202 setelah \texttt{acks=all} dan kunci unik \texttt{report\_id} & \ref{sec:p3} & Menunggu bukti\\
-P4 & \pending{Diisi bersama bab P4.} & \ref{sec:p4} & \\
-P5 & \pending{Diisi bersama bab P5.} & \ref{sec:p5} & \\
+P4.1 & Definisi Kebakaran bertahap di fire-processor, \texttt{hazard\_id} UUIDv5 & \ref{sec:p4} & Terpenuhi pada feed latihan\\
+P4.2 & \en{Watermark} median per satelit dan batas terlambat 6 jam & \ref{sec:p4} & Terpenuhi\\
+P4.3 & \texttt{update} dan \texttt{retract} menghitung ulang kelompok, dengan status \texttt{shrunk}, \texttt{retracted}, dan \texttt{merged} & \ref{sec:p4} & Terpenuhi\\
+P4.4 & Kafka sebagai penyangga, metrik ketertinggalan, dan p95 dari \nolinkurl{bnpb_ingest_lag_seconds} & \ref{sec:p4} & Sebagian, menunggu \en{dashboard}\\
+P4.5 & State, \en{outbox}, dan offset dalam satu transaksi SQLite & \ref{sec:p4} & Terpenuhi di k3s dua node\\
+P4.6 & Referensi \en{batch} sendiri dan \nolinkurl{fire_compare.py} & \ref{sec:p4} & Menunggu referensi asisten\\
+P4.7 & Feed live saat demo & \ref{sec:p4} & Menunggu demo\\
+P4.8 & Transaksi Kafka per batch dan posisi dari \texttt{feed\_offset} yang sudah di-\en{commit} & \ref{sec:p4} & Terpenuhi\\
+P5.1 & Topik \nolinkurl{bnpb.coastal.critical.v1}, SSE Notifier, dan tanda terima & \ref{sec:p5} & Teruji di k3s dua node\\
+P5.2 & Validasi kontrak per item dan \texttt{contract\_violation} ke \texttt{unprocessed} & \ref{sec:p5} & Teruji di tes unit\\
+P5.3 & \en{Bulkhead} satu permintaan dan pod sensor terpisah & \ref{sec:p5} & Teramati di k3s\\
+P5.4 & \en{Circuit breaker} dengan jeda berlipat dan kesehatan dari umur data & \ref{sec:p5} & Terpenuhi di k3s dua node\\
+P5.5 & Kelas prioritas Client API & \ref{sec:p5} & Menunggu implementasi\\
+P5.6 & Pemulihan otomatis seluruh komponen & \ref{sec:p5} & Menunggu \en{game day}\\
+P5.7 & Metrik, log, dan \en{trace} layanan stream & \ref{sec:p5} & Sebagian, menunggu \en{dashboard}\\
+P5.8 & SLO 99\% peringatan kritis dalam 5 detik & \ref{sec:p5} & Menunggu \en{game day}\\
 \bottomrule
 \end{longtable}

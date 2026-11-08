@@ -13,7 +13,7 @@ Notifier mengirim peringatan ke CLI Tim Lapangan lewat Server-Sent Events, lalu 
 
 Jalur kritis tidak menunggu outbox, sehingga tetap berjalan saat shard sedang failover. Event COASTAL yang sama nanti juga datang lewat jalur `regular` setelah tersimpan. Notifier menyimpan satu baris per pasangan `hazard_id` dan `severity`, jadi event itu tidak dikirim dua kali. Kenaikan severity, misalnya dari SIAGA menjadi AWAS, tetap menjadi peringatan baru.
 
-Offset `bnpb.coastal.critical.v1` di-commit setelah baris peringatan tersimpan di SQLite. Bila Notifier mati sebelum commit, record dibaca ulang dan baris unik menyaring ulangannya, sehingga tidak ada event kritis yang hilang. Pesan yang bukan HazardEvent COASTAL dari `SENSOR_PANTAI`, atau yang kuncinya berbeda dari `hazard_id`, masuk DLQ `bnpb.hazard-events.v1.dlq`.
+Posisi baca `bnpb.coastal.critical.v1` disimpan di SQLite setelah baris peringatan tersimpan, lalu offset group di-commit. Bila Notifier mati di antaranya, record dibaca ulang dan baris unik menyaring ulangannya, sehingga tidak ada event kritis yang hilang. Saat partisi diberikan, Notifier mulai dari posisi di SQLite. Bila file SQLite hilang, kedua topik dibaca ulang dari awal, seperti dijelaskan di [kontrak consumer](consumers.md). Pesan yang bukan HazardEvent COASTAL dari `SENSOR_PANTAI`, atau yang kuncinya berbeda dari `hazard_id`, masuk DLQ `bnpb.hazard-events.v1.dlq`.
 
 ## Autentikasi
 
@@ -37,7 +37,7 @@ Body galat berbentuk `{"error":{"code":"unauthorized","message":"token tidak val
 
 Membuka aliran `text/event-stream`. Rute ini diteruskan Traefik dari titik masuk publik ke Notifier.
 
-1. Saat tersambung, Notifier mengirim semua peringatan dalam `ALERT_WINDOW` (bawaan 6 jam) yang belum punya tanda terima dari perangkat ini. Peringatan `critical` dikirim lebih dulu, lalu sisanya urut menurut `alert_id`, jadi antrean peringatan biasa tidak pernah menunda peringatan kritis.
+1. Saat tersambung, Notifier mengirim semua peringatan yang `received_at`-nya masih dalam `ALERT_WINDOW` (bawaan 6 jam) dan belum punya tanda terima dari perangkat ini. Jendela dihitung dari `received_at`, bukan dari waktu baris dibuat, sehingga event lama yang dibaca ulang setelah SQLite dibangun ulang tidak dikirim lagi. Peringatan `critical` dikirim lebih dulu, lalu sisanya urut menurut `alert_id`, jadi antrean peringatan biasa tidak pernah menunda peringatan kritis.
 2. Peringatan `critical` yang baru dikirim begitu tersimpan. Peringatan `regular` yang baru menunggu putaran berikutnya.
 3. Setiap `ALERT_RESEND_INTERVAL` (bawaan 3 detik), peringatan yang belum punya tanda terima dari perangkat ini dikirim lagi. Semua peringatan `critical` ikut, sedangkan peringatan `regular` paling banyak `ALERT_REGULAR_BATCH` (bawaan 20) per putaran. Batas ini menjaga agar ribuan peringatan biasa, misalnya setelah backlog feed, tidak memenuhi koneksi di depan peringatan kritis.
 4. Setiap 15 detik dikirim komentar `: ping` agar koneksi yang mati cepat terdeteksi.
@@ -87,7 +87,7 @@ SLO jalur peringatan adalah 99% peringatan kritis menerima tanda terima pertama 
 | `KAFKA_CRITICAL_GROUP_ID` | `bnpb-notifier-critical` | Consumer group jalur kritis |
 | `JWT_PUBLIC_KEY_FILE` | kosong | Kunci publik Ed25519. Kosong berarti rute peringatan menjawab 503 |
 | `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_LEEWAY` | `bnpb-auth`, `bnpb-api`, `60s` | Sama dengan Client API |
-| `ALERT_WINDOW` | `6h` | Umur peringatan yang masih dikirim ke perangkat yang baru tersambung |
+| `ALERT_WINDOW` | `6h` | Umur peringatan, dihitung dari `received_at`, yang masih dikirim ke perangkat |
 | `ALERT_RESEND_INTERVAL` | `3s` | Jeda kirim ulang peringatan tanpa tanda terima |
 | `ALERT_HEARTBEAT_INTERVAL` | `15s` | Jeda komentar `: ping` |
 | `ALERT_REGULAR_BATCH` | `20` | Peringatan `regular` paling banyak per putaran kirim ulang |

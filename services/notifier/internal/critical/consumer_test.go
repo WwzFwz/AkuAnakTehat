@@ -12,6 +12,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"example.com/akuanaktehat/notifier/internal/alerts"
+	"example.com/akuanaktehat/notifier/internal/contract"
 )
 
 const (
@@ -41,6 +42,35 @@ func (r *recordingRaiser) count() int {
 	return len(r.alerts)
 }
 
+// memoryOffsets stands in for the Notifier SQLite; a new value is a lost file.
+type memoryOffsets struct {
+	mu   sync.Mutex
+	next map[string]map[int32]int64
+}
+
+func (m *memoryOffsets) NextOffsets(_ context.Context, topic string) (map[int32]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result := map[int32]int64{}
+	for partition, next := range m.next[topic] {
+		result[partition] = next
+	}
+	return result, nil
+}
+
+func (m *memoryOffsets) SaveOffset(_ context.Context, at contract.Position) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.next == nil {
+		m.next = map[string]map[int32]int64{}
+	}
+	if m.next[at.Topic] == nil {
+		m.next[at.Topic] = map[int32]int64{}
+	}
+	m.next[at.Topic][at.Partition] = at.Offset + 1
+	return nil
+}
+
 func newCluster(t *testing.T) *kfake.Cluster {
 	t.Helper()
 	cluster, err := kfake.NewCluster(kfake.NumBrokers(1), kfake.SeedTopics(3, coastal), kfake.SeedTopics(3, dlqTopic))
@@ -61,10 +91,10 @@ func produce(t *testing.T, cluster *kfake.Cluster, records ...*kgo.Record) {
 }
 
 // runUntil runs one consumer until done reports true or the deadline passes.
-func runUntil(t *testing.T, cluster *kfake.Cluster, raiser *recordingRaiser, done func() bool) {
+func runUntil(t *testing.T, cluster *kfake.Cluster, run testRun, done func() bool) {
 	t.Helper()
 	consumer, err := New(Settings{Brokers: cluster.ListenAddrs(), Topic: coastal, Group: "test-critical", DLQ: dlqTopic,
-		Raiser: raiser, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Consumed: func(string, int) {}})
+		Raiser: run.raiser, Offsets: run.offsets, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Consumed: func(string, int) {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +111,14 @@ func runUntil(t *testing.T, cluster *kfake.Cluster, raiser *recordingRaiser, don
 	_ = consumer.Run(ctx)
 }
 
+// testRun is one consumer process: its raiser and its SQLite offsets.
+type testRun struct {
+	raiser  *recordingRaiser
+	offsets *memoryOffsets
+}
+
+func freshRun() testRun { return testRun{raiser: &recordingRaiser{}, offsets: &memoryOffsets{}} }
+
 func dlqCount(t *testing.T, cluster *kfake.Cluster) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -95,11 +133,11 @@ func TestValidCriticalEventBecomesAlert(t *testing.T) {
 	cluster := newCluster(t)
 	produce(t, cluster, &kgo.Record{Topic: coastal, Key: []byte(hazardID), Value: []byte(valid),
 		Headers: []kgo.RecordHeader{{Key: "received_at", Value: []byte("2026-11-14T00:00:01.25Z")}}})
-	raiser := &recordingRaiser{}
+	run := freshRun()
 
-	runUntil(t, cluster, raiser, func() bool { return raiser.count() == 1 })
+	runUntil(t, cluster, run, func() bool { return run.raiser.count() == 1 })
 
-	a := raiser.alerts[0]
+	a := run.raiser.alerts[0]
 	if a.Path != alerts.PathCritical || a.HazardID != hazardID || a.Severity != "AWAS" ||
 		!a.ReceivedAt.Equal(time.Date(2026, 11, 14, 0, 0, 1, 250000000, time.UTC)) {
 		t.Fatalf("alert %+v", a)
@@ -109,25 +147,39 @@ func TestValidCriticalEventBecomesAlert(t *testing.T) {
 func TestInvalidRecordGoesToDLQ(t *testing.T) {
 	cluster := newCluster(t)
 	produce(t, cluster, &kgo.Record{Topic: coastal, Key: []byte("other-key"), Value: []byte(valid)})
-	raiser := &recordingRaiser{}
+	run := freshRun()
 
-	runUntil(t, cluster, raiser, func() bool { return false })
+	runUntil(t, cluster, run, func() bool { return false })
 
-	if raiser.count() != 0 || dlqCount(t, cluster) != 1 {
-		t.Fatalf("alerts %d", raiser.count())
+	if run.raiser.count() != 0 || dlqCount(t, cluster) != 1 || run.offsets.next[coastal] == nil {
+		t.Fatalf("alerts %d offsets %v", run.raiser.count(), run.offsets.next)
 	}
 }
 
-func TestCommittedRecordIsNotReplayedToTheGroup(t *testing.T) {
+func TestStoredOffsetIsNotReplayed(t *testing.T) {
 	cluster := newCluster(t)
 	produce(t, cluster, &kgo.Record{Topic: coastal, Key: []byte(hazardID), Value: []byte(valid)})
-	first := &recordingRaiser{}
-	runUntil(t, cluster, first, func() bool { return first.count() == 1 })
-	second := &recordingRaiser{}
+	first := freshRun()
+	runUntil(t, cluster, first, func() bool { return first.raiser.count() == 1 })
+	second := testRun{raiser: &recordingRaiser{}, offsets: first.offsets}
 
 	runUntil(t, cluster, second, func() bool { return false })
 
-	if first.count() != 1 || second.count() != 0 {
-		t.Fatalf("first %d second %d", first.count(), second.count())
+	if first.raiser.count() != 1 || second.raiser.count() != 0 {
+		t.Fatalf("first %d second %d", first.raiser.count(), second.raiser.count())
+	}
+}
+
+func TestLostSQLiteReplaysDespiteGroupCommit(t *testing.T) {
+	cluster := newCluster(t)
+	produce(t, cluster, &kgo.Record{Topic: coastal, Key: []byte(hazardID), Value: []byte(valid)})
+	first := freshRun()
+	runUntil(t, cluster, first, func() bool { return first.raiser.count() == 1 })
+	second := freshRun()
+
+	runUntil(t, cluster, second, func() bool { return second.raiser.count() == 1 })
+
+	if second.raiser.count() != 1 {
+		t.Fatalf("event committed to the group was skipped after the file was lost: %d", second.raiser.count())
 	}
 }

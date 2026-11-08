@@ -117,3 +117,17 @@ func TestPendingPutsCriticalAlertsBeforeRegularBacklog(t *testing.T) {
 		t.Fatalf("pending %+v", pending)
 	}
 }
+
+func TestPendingSkipsAlertsReceivedBeforeTheWindow(t *testing.T) {
+	store := openStore(t)
+	old := alert("h1", "AWAS", PathRegular)
+	old.ReceivedAt = now.Add(-7 * time.Hour)
+	_, _, _ = store.Add(context.Background(), old)
+	_, _, _ = store.Add(context.Background(), alert("h2", "AWAS", PathRegular))
+
+	pending, err := store.Pending(context.Background(), "dev-1", now.Add(-6*time.Hour), 10)
+
+	if err != nil || len(pending) != 1 || pending[0].HazardID != "h2" {
+		t.Fatalf("an old event replayed after a rebuild must not reach the field: %+v err %v", pending, err)
+	}
+}

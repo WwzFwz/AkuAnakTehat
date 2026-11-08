@@ -15,7 +15,7 @@ const sample = `{"schema_version":1,"event_id":"0199a100-0000-7000-8000-00000000
 
 type processStub struct{ calls, failures int }
 
-func (p *processStub) Handle(context.Context, contract.Event) error {
+func (p *processStub) Handle(context.Context, contract.Event, contract.Position) error {
 	p.calls++
 	if p.calls <= p.failures {
 		return errors.New("store unavailable")
@@ -24,8 +24,8 @@ func (p *processStub) Handle(context.Context, contract.Event) error {
 }
 
 type deliveryStub struct {
-	dead, committed, attempts int
-	failDLQ, failCommit       bool
+	dead, committed, attempts, skipped int
+	failDLQ, failCommit                bool
 }
 
 func (d *deliveryStub) DeadLetter(_ context.Context, _ *kgo.Record, _ string, n int) error {
@@ -34,6 +34,10 @@ func (d *deliveryStub) DeadLetter(_ context.Context, _ *kgo.Record, _ string, n 
 	if d.failDLQ {
 		return errors.New("no DLQ ACK")
 	}
+	return nil
+}
+func (d *deliveryStub) Skip(context.Context, contract.Position) error {
+	d.skipped++
 	return nil
 }
 func (d *deliveryStub) Commit(context.Context, *kgo.Record) error {

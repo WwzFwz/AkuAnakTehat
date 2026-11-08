@@ -31,14 +31,14 @@ func TestPersistentDedupAndDeliveryOrder(t *testing.T) {
 	sender := &sendStub{fail: true}
 	svc := &Service{Store: db, Sender: sender}
 	e := contract.Event{HazardID: "hazard", Version: 1, EventID: "event-1", Hazard: contract.Hazard{Severity: "SIAGA"}}
-	if svc.Handle(ctx, e) == nil {
+	if svc.Handle(ctx, e, contract.Position{Topic: "t", Offset: e.Version}) == nil {
 		t.Fatal("send failure hidden")
 	}
 	if seen, err := db.Seen(ctx, e.HazardID, e.Version); err != nil || seen {
 		t.Fatal("dedup written before delivery")
 	}
 	sender.fail = false
-	if err = svc.Handle(ctx, e); err != nil {
+	if err = svc.Handle(ctx, e, contract.Position{Topic: "t", Offset: e.Version}); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Close(); err != nil {
@@ -50,7 +50,7 @@ func TestPersistentDedupAndDeliveryOrder(t *testing.T) {
 	}
 	defer db.Close()
 	svc.Store = db
-	if err = svc.Handle(ctx, e); err != nil {
+	if err = svc.Handle(ctx, e, contract.Position{Topic: "t", Offset: e.Version}); err != nil {
 		t.Fatal(err)
 	}
 	if sender.sent != 1 {
@@ -59,7 +59,7 @@ func TestPersistentDedupAndDeliveryOrder(t *testing.T) {
 	e.Version = 2
 	e.EventID = "event-2"
 	e.Hazard.Severity = "NORMAL"
-	if err = svc.Handle(ctx, e); err != nil {
+	if err = svc.Handle(ctx, e, contract.Position{Topic: "t", Offset: e.Version}); err != nil {
 		t.Fatal(err)
 	}
 	if sender.sent != 1 {
@@ -68,7 +68,7 @@ func TestPersistentDedupAndDeliveryOrder(t *testing.T) {
 	e.Version = 3
 	e.EventID = "event-3"
 	e.Hazard.Severity = "AWAS"
-	if err = svc.Handle(ctx, e); err != nil {
+	if err = svc.Handle(ctx, e, contract.Position{Topic: "t", Offset: e.Version}); err != nil {
 		t.Fatal(err)
 	}
 	if sender.sent != 2 {
@@ -77,5 +77,8 @@ func TestPersistentDedupAndDeliveryOrder(t *testing.T) {
 	rows, err := db.List(ctx, "", 10)
 	if err != nil || len(rows) != 3 {
 		t.Fatal("durable audit incomplete")
+	}
+	if offsets, err := db.NextOffsets(ctx, "t"); err != nil || offsets[0] != 4 {
+		t.Fatalf("offset not stored with the marker: %v %v", offsets, err)
 	}
 }

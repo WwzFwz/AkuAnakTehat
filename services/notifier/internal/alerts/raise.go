@@ -21,6 +21,9 @@ type Raiser struct {
 // Raise returns whether the alert is new.
 func (r *Raiser) Raise(ctx context.Context, a Alert, correlationID string) (bool, error) {
 	a.CreatedAt = r.Now()
+	if a.ReceivedAt.IsZero() {
+		a.ReceivedAt = a.CreatedAt
+	}
 	stored, inserted, err := r.Store.Add(ctx, a)
 	if err != nil || !inserted {
 		return false, err

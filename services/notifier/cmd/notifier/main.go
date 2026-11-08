@@ -69,14 +69,15 @@ func assemble(ctx context.Context, p parts) error {
 	hub := alerts.NewHub()
 	raiser := &alerts.Raiser{Store: p.store, Hub: hub, Logger: p.logger, Now: time.Now}
 	app := &application.Service{Store: p.db, Sender: &alerts.RegularSender{Raiser: raiser}}
-	worker, err := consumer.New(p.config, app, p.logger)
+	worker, err := consumer.New(p.config, consumer.Parts{Processor: app, Offsets: p.db, Logger: p.logger})
 	if err != nil {
 		p.logger.Error("kafka_config_failed")
 		return err
 	}
 	defer worker.Close()
 	criticalPath, err := critical.New(critical.Settings{Brokers: p.config.Brokers, Topic: p.config.Alerts.CriticalTopic,
-		Group: p.config.Alerts.CriticalGroup, DLQ: p.config.DLQ, Raiser: raiser, Logger: p.logger, Consumed: p.countCritical})
+		Group: p.config.Alerts.CriticalGroup, DLQ: p.config.DLQ, Raiser: raiser, Offsets: p.db, Logger: p.logger,
+		Consumed: p.countCritical})
 	if err != nil {
 		p.logger.Error("kafka_config_failed")
 		return err

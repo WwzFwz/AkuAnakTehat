@@ -1,0 +1,39 @@
+@startuml
+!include ../../laporan/diagrams/theme.puml
+skinparam defaultFontSize 14
+participant "Sensor\nPantai" as sensor
+participant "sensor-adapter" as adapter
+participant "Kafka\ncoastal.critical.v1" as critical
+participant "Notifier" as notifier
+actor "CLI Tim\nLapangan" as cli
+participant "Kafka\ningest.raw.v1" as ingest
+
+loop setiap siklus polling
+  adapter -> adapter : breaker.Allow()
+  alt breaker closed, atau satu probe saat half-open
+    adapter -> sensor : GET /v1/observations\ndeadline 2 s, satu permintaan berjalan
+    alt respons utuh
+      sensor -> adapter : items, next_cursor, generated_at
+      adapter -> adapter : validasi kontrak per item
+      adapter -> critical : event kritis lebih dulu, tunggu ACK
+      adapter -> ingest : data valid dan pelanggaran kontrak\nbeserta alasannya
+      adapter -> adapter : cursor maju setelah semua ACK
+    else 5xx, timeout, atau body terpotong
+      adapter -> adapter : gagal ke-3 membuka breaker\njeda 5 s berlipat sampai 60 s, jitter 20%
+    else 429
+      adapter -> adapter : breaker ditahan selama Retry-After
+    end
+  else breaker open
+    adapter -> adapter : tidak memanggil sensor\nstatus dari umur data, bukan /healthz
+  end
+end
+
+critical -> notifier : jalur kritis tanpa PostgreSQL
+notifier -> notifier : baris alerts unik per hazard\ndan severity, simpan posisi baca
+notifier -> cli : SSE event alert
+loop setiap 3 s sampai ada tanda terima
+  notifier -> cli : kirim ulang yang belum dikonfirmasi
+end
+cli -> notifier : POST /v1/alerts/{id}/receipt
+notifier -> notifier : latensi received_at sampai\ntanda terima pertama
+@enduml
