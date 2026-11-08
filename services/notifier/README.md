@@ -13,11 +13,11 @@ Mengirim peringatan ke Tim Lapangan dari dua jalur, mencatat tanda terimanya, da
 | Biasa | `bnpb.hazard-events.v1`, group `notifier`, empat sumber | Event SIAGA dan AWAS menjadi peringatan `regular`. Dedup `(hazard_id, version)` M1 tetap berlaku |
 | Kritis | `bnpb.coastal.critical.v1`, group `bnpb-notifier-critical` | Event COASTAL kritis dari sensor-adapter menjadi peringatan `critical` tanpa menunggu PostgreSQL |
 
-Kedua jalur menulis ke tabel `alerts` yang unik per `hazard_id` dan `severity`, jadi event kritis yang kemudian datang lagi lewat jalur biasa tidak dikirim dua kali. Offset jalur kritis di-commit setelah baris peringatan tersimpan.
+Kedua jalur menulis ke tabel `alerts` yang unik per `hazard_id` dan `severity`, jadi event kritis yang kemudian datang lagi lewat jalur biasa tidak dikirim dua kali. Posisi baca kedua jalur disimpan di SQLite yang sama, dalam transaksi penanda dedup untuk jalur biasa dan setelah baris peringatan untuk jalur kritis.
 
 CLI Tim Lapangan menyambung ke `GET /v1/alerts/stream` dengan token `field-team` yang memiliki scope `alert:read`, lalu membalas setiap peringatan dengan `POST /v1/alerts/{alert_id}/receipt`. Peringatan tanpa tanda terima dikirim ulang tiap 3 detik selama perangkat tersambung, dan seluruh peringatan yang belum dikonfirmasi dikirim lagi saat perangkat menyambung ulang. Detailnya ada di [kontrak peringatan](../../docs/api/alerts.md).
 
-Notifier tetap satu instance di Node A dengan SQLite di hostPath. Pod yang mati dimulai ulang di node yang sama dan melanjutkan dari offset yang sudah di-commit.
+Notifier tetap satu instance di Node A dengan SQLite di hostPath. Pod yang mati dimulai ulang di node yang sama dan melanjutkan dari posisi di SQLite. Bila pod pindah ke node dengan hostPath kosong, kedua topik dibaca ulang dari awal.
 
 ## Endpoint
 

@@ -39,7 +39,7 @@ const (
 	insertAlertSQL = `INSERT INTO alerts(hazard_id,severity,path,payload,received_at,created_at) VALUES(?,?,?,?,?,?)
 ON CONFLICT(hazard_id,severity) DO NOTHING`
 	alertColumns = `a.seq,a.hazard_id,a.severity,a.path,a.payload,a.received_at,a.created_at`
-	pendingSQL   = `SELECT ` + alertColumns + ` FROM alerts a WHERE a.created_at>=? AND NOT EXISTS(
+	pendingSQL   = `SELECT ` + alertColumns + ` FROM alerts a WHERE julianday(a.received_at)>=julianday(?) AND NOT EXISTS(
 SELECT 1 FROM receipts r WHERE r.seq=a.seq AND r.device_id=?)
 ORDER BY CASE a.path WHEN 'critical' THEN 0 ELSE 1 END, a.seq LIMIT ?`
 	selectAlertSQL   = `SELECT ` + alertColumns + ` FROM alerts a WHERE a.seq=?`
@@ -80,7 +80,7 @@ func (s *Store) Add(ctx context.Context, a Alert) (Alert, bool, error) {
 	return a, err == nil, err
 }
 
-// Pending lists alerts created since since that device has not receipted yet.
+// Pending lists alerts received since since that device has not receipted yet.
 // Critical alerts come first, so a backlog of regular alerts never delays them.
 func (s *Store) Pending(ctx context.Context, device string, since time.Time, limit int) ([]Alert, error) {
 	rows, err := s.db.QueryContext(ctx, pendingSQL, stamp(since), device, limit)

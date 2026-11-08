@@ -39,7 +39,7 @@ func run() error {
 	}
 	defer db.Close()
 	app := &application.Service{Store: db}
-	worker, err := consumer.New(c, app, logger)
+	worker, err := consumer.New(c, consumer.Parts{Processor: app, Offsets: db, Logger: logger})
 	if err != nil {
 		logger.Error("kafka_config_failed")
 		return err

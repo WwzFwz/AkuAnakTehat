@@ -2,7 +2,7 @@
 
 [Panduan service](../../README.md) Â· [Kontrak consumer](../../../../docs/api/consumers.md)
 
-franz-go membaca satu record setiap poll dengan auto-commit dimatikan dan rebalance ditahan selama proses. Secara default efek bisnis dicoba maksimum tiga kali dengan timeout lokal 2 s per percobaan dan jeda 200 ms. MAX_ATTEMPTS serta PROCESS_TIMEOUT dapat dikonfigurasi. Input invalid langsung ke DLQ. Commit offset hanya sesudah efek persisten selesai atau DLQ di-ACK. Kegagalan DLQ/commit menghentikan proses sehingga restart mengulang offset; tidak melompati record gagal. Group baru membaca dari earliest yang masih tersedia. Group lama melanjutkan offset tersimpan.
+franz-go membaca satu record setiap poll dengan auto-commit dimatikan dan rebalance ditahan selama proses. Secara default efek bisnis dicoba maksimum tiga kali dengan timeout lokal 2 s per percobaan dan jeda 200 ms. MAX_ATTEMPTS serta PROCESS_TIMEOUT dapat dikonfigurasi. Input invalid langsung ke DLQ. Commit offset hanya sesudah efek persisten selesai atau DLQ di-ACK. Kegagalan DLQ/commit menghentikan proses sehingga restart mengulang offset; tidak melompati record gagal. Saat partisi diberikan, consumer mulai dari `next_offset` di SQLite, bukan dari committed offset group. Partisi tanpa posisi di SQLite dibaca dari earliest yang masih tersedia, sehingga file SQLite baru membangun ulang state dari Kafka.
 
 ## Berkas implementasi
 

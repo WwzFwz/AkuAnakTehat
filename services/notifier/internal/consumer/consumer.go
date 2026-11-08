@@ -7,6 +7,7 @@ import (
 	"example.com/akuanaktehat/notifier/internal/config"
 	"example.com/akuanaktehat/notifier/internal/contract"
 	"example.com/akuanaktehat/notifier/internal/dlq"
+	"example.com/akuanaktehat/notifier/internal/offsets"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"log/slog"
 	"sync/atomic"
@@ -14,28 +15,40 @@ import (
 )
 
 type Processor interface {
-	Handle(context.Context, contract.Event) error
+	Handle(context.Context, contract.Event, contract.Position) error
 }
 
 // Delivery makes the acknowledgement boundary explicit and testable.
 type Delivery interface {
 	DeadLetter(context.Context, *kgo.Record, string, int) error
 	Commit(context.Context, *kgo.Record) error
+	Skip(context.Context, contract.Position) error
 }
 type Consumer struct {
 	Client       *kgo.Client
 	Config       config.Config
 	Processor    Processor
+	Offsets      offsets.Store
 	Logger       *slog.Logger
 	pingInFlight atomic.Bool
 }
 
-func New(c config.Config, p Processor, l *slog.Logger) (*Consumer, error) {
-	client, err := kgo.NewClient(kgo.WithHooks(kafkaHook{l}), kgo.SeedBrokers(c.Brokers...), kgo.ConsumerGroup(c.Group), kgo.ConsumeTopics(c.Topic), kgo.DisableAutoCommit(), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.BlockRebalanceOnPoll(), kgo.RebalanceTimeout(60*time.Second), kgo.FetchMaxBytes(6<<20), kgo.ProducerBatchMaxBytes(5<<20), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.RecordDeliveryTimeout(5*time.Second), kgo.DialTimeout(2*time.Second))
+// Parts are what the consumer is built from.
+type Parts struct {
+	Processor Processor
+	Offsets   offsets.Store
+	Logger    *slog.Logger
+}
+
+// New starts each assigned partition from the offset stored in SQLite, not from
+// the group's committed offset.
+func New(c config.Config, parts Parts) (*Consumer, error) {
+	l := parts.Logger
+	client, err := kgo.NewClient(offsets.Adjust(parts.Offsets), kgo.WithHooks(kafkaHook{l}), kgo.SeedBrokers(c.Brokers...), kgo.ConsumerGroup(c.Group), kgo.ConsumeTopics(c.Topic), kgo.DisableAutoCommit(), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.BlockRebalanceOnPoll(), kgo.RebalanceTimeout(60*time.Second), kgo.FetchMaxBytes(6<<20), kgo.ProducerBatchMaxBytes(5<<20), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.RecordDeliveryTimeout(5*time.Second), kgo.DialTimeout(2*time.Second))
 	if err != nil {
 		return nil, errors.New("invalid Kafka consumer configuration")
 	}
-	return &Consumer{Client: client, Config: c, Processor: p, Logger: l}, nil
+	return &Consumer{Client: client, Config: c, Processor: parts.Processor, Offsets: parts.Offsets, Logger: l}, nil
 }
 func (c *Consumer) Run(ctx context.Context) error {
 	for ctx.Err() == nil {
@@ -78,7 +91,7 @@ func Process(ctx context.Context, r *kgo.Record, p Processor, d Delivery, attemp
 		reason = "processing_failed"
 		for used = 1; used <= attempts; used++ {
 			attempt, cancel := context.WithTimeout(ctx, timeout)
-			err = p.Handle(attempt, e)
+			err = p.Handle(attempt, e, offsets.Of(r))
 			cancel()
 			if err == nil {
 				break
@@ -107,6 +120,9 @@ func Process(ctx context.Context, r *kgo.Record, p Processor, d Delivery, attemp
 	}
 	if err != nil {
 		if err = d.DeadLetter(ctx, r, reason, used); err != nil {
+			return err
+		}
+		if err = d.Skip(ctx, offsets.Of(r)); err != nil {
 			return err
 		}
 	}
@@ -164,3 +180,8 @@ func (c *Consumer) Ping(ctx context.Context) error {
 	}
 }
 func (c *Consumer) Close() { c.Client.Close() }
+
+// Skip stores the position of a record that was sent to the DLQ.
+func (c *Consumer) Skip(ctx context.Context, at contract.Position) error {
+	return c.Offsets.SaveOffset(ctx, at)
+}

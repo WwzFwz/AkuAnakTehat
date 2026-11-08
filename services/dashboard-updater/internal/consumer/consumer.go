@@ -15,28 +15,34 @@ import (
 )
 
 type Processor interface {
-	Handle(context.Context, contract.Event) error
+	Handle(context.Context, contract.Event, contract.Position) error
 }
 
 // Delivery makes the acknowledgement boundary explicit and testable.
 type Delivery interface {
 	DeadLetter(context.Context, *kgo.Record, string, int) error
 	Commit(context.Context, *kgo.Record) error
+	Skip(context.Context, contract.Position) error
 }
 type Consumer struct {
 	Client       *kgo.Client
 	Config       config.Config
 	Processor    Processor
+	Offsets      Offsets
 	Logger       *slog.Logger
 	pingInFlight atomic.Bool
 }
 
-func New(c config.Config, p Processor, l *slog.Logger) (*Consumer, error) {
-	client, err := kgo.NewClient(kgo.WithHooks(kafkaHook{l}), kgo.SeedBrokers(c.Brokers...), kgo.ConsumerGroup(c.Group), kgo.ConsumeTopics(c.Topic), kgo.DisableAutoCommit(), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.BlockRebalanceOnPoll(), kgo.RebalanceTimeout(60*time.Second), kgo.FetchMaxBytes(6<<20), kgo.ProducerBatchMaxBytes(5<<20), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.RecordDeliveryTimeout(5*time.Second), kgo.DialTimeout(2*time.Second))
+func New(c config.Config, parts Parts) (*Consumer, error) {
+	l := parts.Logger
+	adjust := kgo.AdjustFetchOffsetsFn(func(ctx context.Context, assigned map[string]map[int32]kgo.Offset) (map[string]map[int32]kgo.Offset, error) {
+		return startOffsets(ctx, parts.Offsets, assigned)
+	})
+	client, err := kgo.NewClient(adjust, kgo.WithHooks(kafkaHook{l}), kgo.SeedBrokers(c.Brokers...), kgo.ConsumerGroup(c.Group), kgo.ConsumeTopics(c.Topic), kgo.DisableAutoCommit(), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.BlockRebalanceOnPoll(), kgo.RebalanceTimeout(60*time.Second), kgo.FetchMaxBytes(6<<20), kgo.ProducerBatchMaxBytes(5<<20), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.RecordDeliveryTimeout(5*time.Second), kgo.DialTimeout(2*time.Second))
 	if err != nil {
 		return nil, errors.New("invalid Kafka consumer configuration")
 	}
-	return &Consumer{Client: client, Config: c, Processor: p, Logger: l}, nil
+	return &Consumer{Client: client, Config: c, Processor: parts.Processor, Offsets: parts.Offsets, Logger: l}, nil
 }
 func (c *Consumer) Run(ctx context.Context) error {
 	for ctx.Err() == nil {
@@ -79,7 +85,7 @@ func Process(ctx context.Context, r *kgo.Record, p Processor, d Delivery, attemp
 		reason = "processing_failed"
 		for used = 1; used <= attempts; used++ {
 			attempt, cancel := context.WithTimeout(ctx, timeout)
-			err = p.Handle(attempt, e)
+			err = p.Handle(attempt, e, positionOf(r))
 			cancel()
 			if err == nil {
 				break
@@ -108,6 +114,9 @@ func Process(ctx context.Context, r *kgo.Record, p Processor, d Delivery, attemp
 	}
 	if err != nil {
 		if err = d.DeadLetter(ctx, r, reason, used); err != nil {
+			return err
+		}
+		if err = d.Skip(ctx, positionOf(r)); err != nil {
 			return err
 		}
 	}
