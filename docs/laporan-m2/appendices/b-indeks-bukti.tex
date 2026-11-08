@@ -10,7 +10,9 @@ Lokasi & Isi\\
 \midrule
 \endhead
 \bukti{m2-2026-11-07/README.md} & Percobaan pertama k3s dua node, pemakaian memori, \en{rolling update} sebelum dan sesudah \texttt{preStop}, serta node-b yang berhenti karena memori host habis\\
-\bukti{m2-streams-2026-11-07/README.md} & Uji layanan stream di Compose dan di k3s, serta perbandingan referensi P4\\
+\bukti{m2-streams-2026-11-07/README.md} & Uji P4 dan P5 di Compose, yaitu putus sambung feed, \texttt{kill} konektor dan pemroses, temuan \en{watermark}, breaker Sensor Pantai, dan event kritis\\
+\bukti{m2-streams-2026-11-07/k3s.md} & Uji layanan stream di k3s dua node, yaitu lonjakan 882 ribu kejadian, p95 sampai tersimpan, pemroses yang dipindah ke disk kosong, sensor yang dimatikan, dan perbaikan antrean peringatan\\
+\bukti{m2-streams-2026-11-07/p4-reference.md} & Perbandingan hasil aliran dengan referensi \en{batch} buatan sendiri atas seluruh feed latihan, serta temuan titik pusat yang tidak deterministik\\
 \bottomrule
 \end{longtable}
 

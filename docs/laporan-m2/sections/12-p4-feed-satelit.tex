@@ -2,22 +2,116 @@
 \section{P4 Feed Satelit dan Kebakaran}
 \label{sec:p4}
 
-\ringkasan{\textbf{Ringkasan.} \pending{Tulis tiga sampai empat kalimat tentang persoalan, mekanisme feed-connector dan fire-processor, serta hasil utamanya.}}
+\ringkasan{\textbf{Ringkasan.} Feed Satelit dibaca sebagai aliran SSE oleh feed-connector, lalu ditulis ke Kafka per batch dalam satu transaksi beserta offset feed. Posisi lanjut selalu dibaca dari Kafka, sehingga putus sambung tidak menimbulkan celah maupun ganda. fire-processor membentuk kebakaran menurut waktu deteksi di satelit dengan \en{watermark} dan batas terlambat 6 jam, lalu menyimpan state, \en{outbox}, dan offset Kafka dalam satu transaksi SQLite. Pada seluruh feed latihan, 13.000 dari 13.000 kebakaran cocok persis dengan referensi \en{batch} buatan sendiri, dan lonjakan 882 ribu kejadian di k3s tersusul dengan pemroses mutakhir 21 detik setelah konektor selesai.}
 
 \subsection{Identifikasi masalah}
-\pending{Persoalan pada kriteria 2, 4, dan 5 beserta istilah literaturnya, misalnya \en{event time}, \en{watermark}, \en{out-of-order event}, \en{stateful stream processing}, \en{backpressure}, dan \en{exactly-once processing}.}
+
+Kriteria 2 adalah persoalan \en{event time} dan \en{processing time}. Waktu deteksi di satelit berbeda dengan waktu data tiba di BNPB, dan laporan sebuah lintasan bisa tiba berjam-jam kemudian sebagai \en{out-of-order event} atau \en{late data}. Literatur \en{stream processing} menjawabnya dengan \en{windowing} berdasarkan \en{event time}, \en{watermark} sebagai perkiraan sampai kapan data masih mungkin datang, dan \en{allowed lateness} sebagai batas yang diterima \cite{dataflow}. Hal yang sama tampak pada hint soal, yaitu kapan sebuah jendela boleh ditutup.
+
+Kriteria 4 adalah persoalan \en{burst} dan \en{backpressure}. Feed yang dipercepat 60 kali mengirim kejadian lebih cepat daripada kemampuan pemroses, sehingga harus ada penyangga yang tidak membuang data. Ketertinggalan selama lonjakan diukur sebagai \en{consumer lag}. Sistem dinyatakan pulih ketika \en{lag} itu kembali mendekati nol.
+
+Kriteria 5 adalah persoalan \en{fault-tolerant stateful stream processing}. Pemroses memegang kelompok deteksi yang belum selesai. Bila state itu hilang atau tidak sejalan dengan posisi baca, hasilnya bisa kehilangan atau menggandakan kebakaran. Konsep yang dipakai adalah \en{exactly-once state}, yaitu state dan offset input disimpan secara atomik, ditambah penerima yang idempoten di sisi keluaran \cite{kleppmann,kafka-txn}.
 
 \subsection{Rancangan dan mekanisme}
-\pending{Alur SSE ke Kafka ke fire-processor beserta diagram, pembentukan kebakaran dari deteksi, \en{watermark} dan data terlambat, serta state di SQLite.}
+
+\diagram{07-p4-feed-satelit}{Alur P4. feed-connector menulis feed ke Kafka per transaksi dan melanjutkan dari offset yang sudah di-\en{commit}. fire-processor mengelompokkan deteksi dengan \en{event time} dan \en{watermark}, lalu menyimpan state, \en{outbox}, dan offset dalam satu transaksi SQLite.}{fig:p4-feed}
+
+\subsubsection*{feed-connector}
+
+feed-connector adalah satu-satunya klien Feed Satelit, karena feed menolak koneksi berlebih dengan 429 \texttt{too\_many\_connections}. Konektor membuka \texttt{GET /v1/stream} dan menulis setiap kejadian apa adanya ke \texttt{bnpb.satellite.raw.v1}, termasuk \en{heartbeat}. Setiap record membawa header \texttt{feed\_offset} dan \texttt{received\_at}. Kejadian dikumpulkan sampai 500 kejadian atau 200 ms, lalu ditulis dalam satu transaksi Kafka dengan \texttt{transactional.id} tetap.
+
+Konektor tidak menyimpan posisi di tempat lain. Saat mulai dan setiap menyambung ulang, konektor membaca \texttt{feed\_offset} terbesar dari record yang sudah di-\en{commit}, lalu meminta feed mulai dari offset berikutnya lewat \texttt{Last-Event-ID}. Batch yang gagal di tengah dibatalkan dan dibaca ulang dari posisi itu. Offset yang tidak naik tepat satu dihitung di \nolinkurl{bnpb_feed_gaps_total} dan memutus koneksi, sehingga celah tidak pernah tertulis diam-diam.
+
+Koneksi yang diam lebih dari 90 detik dianggap mati. Klien HTTP/2 juga mengirim \en{ping} bila tidak ada data selama 10 detik. Uji di Compose menunjukkan versi awal butuh sekitar 85 detik untuk pulih setelah jaringan kembali, karena klien memakai ulang koneksi HTTP/2 yang sudah mati. Sambungan ulang memakai \en{exponential backoff} 1 sampai 30 detik dengan \en{jitter}. Untuk 429, jedanya minimal 5 detik.
+
+\coderef{services/feed-connector/internal/relay/session.go}
+\coderef{services/feed-connector/internal/kafka/scan.go}
+
+\subsubsection*{Pembentukan kebakaran}
+
+fire-processor membaca \texttt{bnpb.satellite.raw.v1} dengan \en{read committed} dan menerapkan Definisi Kebakaran secara bertahap. Kunci deteksi dibentuk dari token JSON feed apa adanya, sehingga deteksi yang diterima berulang dihitung satu kali. Deteksi masuk indeks kisi 0,01 derajat. Dua deteksi terhubung bila jarak haversine dengan radius bumi 6371,0088 km paling jauh 1,0 km dan selisih waktunya paling lama 360 menit. Kelompok yang tersambung digabung dengan \en{union} bertahap, termasuk bila deteksinya berasal dari satelit berbeda.
+
+Kebakaran langsung menjadi HazardEvent sejak kelompoknya berisi dua deteksi, lalu event yang sama diperbarui setiap kali kelompoknya berubah. \texttt{source\_ref\_id} adalah \texttt{fire-} ditambah 12 karakter pertama SHA-256 atas deteksi pembentuknya, dan \texttt{hazard\_id} adalah UUIDv5 dengan rumus yang sama seperti Aggregator. Pemrosesan mengikuti urutan offset, sehingga memproses ulang data yang sama menghasilkan identitas yang sama.
+
+Kejadian \texttt{update} dan \texttt{retract} menghitung ulang kelompoknya dan memperbarui HazardEvent yang sudah ada. Kebakaran yang tersisa satu deteksi menjadi \texttt{shrunk}, yang habis menjadi \texttt{retracted}, dan yang terserap kebakaran lain menjadi \texttt{merged}. Bila kelompok terpecah, bagian tertua mempertahankan identitas dan bagian lain menjadi kebakaran baru.
+
+\coderef{services/fire-processor/internal/fire/engine.go}
+
+\subsubsection*{\en{Watermark} dan data terlambat}
+
+\en{Watermark} dihitung dari median waktu deteksi terbaru tiap satelit, dikurangi \nolinkurl{FIRE_ALLOWED_LATENESS} 6 jam, dan tidak pernah mundur. Median dipakai supaya satu satelit yang jamnya terlalu cepat atau satu satelit yang sedang diam tidak menggeser \en{watermark}. Deteksi yang lebih tua dari \en{watermark} disimpan dengan status \texttt{late} dan dihitung di \nolinkurl{bnpb_fire_late_detections_total}, tetapi tidak mengubah kebakaran yang sudah selesai.
+
+Nilai 6 jam diambil dari pengukuran. Pada 320 ribu kejadian pertama feed latihan, keterlambatan sebuah deteksi terhadap deteksi terbaru adalah p99 202 menit dan paling lama 306 menit. \en{Heartbeat} sengaja tidak memajukan \en{watermark}. Versi awal yang memakai \texttt{virtual\_now} dari \en{heartbeat} menandai sekitar 28\% deteksi sebagai terlambat, karena laporan susulan sebuah lintasan tetap datang setelah satelit diam (\bukti{m2-streams-2026-11-07/README.md}).
+
+\coderef{services/fire-processor/internal/fire/clock.go}
+
+\subsubsection*{State dan \en{outbox} di SQLite}
+
+Satu batch berisi paling banyak 1000 record. Record mentah, perubahan kelompok, baris \en{outbox}, offset Kafka, dan \en{watermark} ditulis dalam satu transaksi SQLite. Kelompok yang sudah ditutup dikeluarkan dari memori, dan koreksi yang datang belakangan memuatnya lagi dari SQLite. Relay \en{outbox} mengirim HazardEvent kanonik ke \texttt{bnpb.ingest.raw.v1}, lalu menghapus barisnya setelah ACK Kafka. Aggregator menyimpannya ke shard seperti sumber lain.
+
+\coderef{services/fire-processor/internal/store/store.go}
+\coderef{services/fire-processor/internal/publish/relay.go}
+
+\subsubsection*{Pemantauan lonjakan}
+
+Ketertinggalan terlihat dari tiga metrik. \nolinkurl{bnpb_feed_latest_offset} dikurangi \nolinkurl{bnpb_feed_offset} menunjukkan ketertinggalan konektor dari feed. \nolinkurl{bnpb_fire_processing_lag_records} menunjukkan record Kafka yang belum diproses, dan \nolinkurl{bnpb_fire_processing_delay_seconds} menunjukkan jarak \texttt{received\_at} sampai pemrosesan. Latensi sampai tersimpan dibaca dari \nolinkurl{bnpb_ingest_lag_seconds} di Aggregator dengan label \texttt{kind} bernilai \texttt{canonical\_hazard} dan \texttt{source} bernilai \texttt{SATELIT}. Header \texttt{received\_at} pesan kanonik berisi \texttt{received\_at} record mentah tertua yang mengubah kebakaran itu, sehingga angka ini mencakup konektor, pemroses, dan penyimpanan.
+
+\coderef{docs/api/metrics.md}
 
 \subsection{Alternatif dan \en{trade-off}}
-\pending{Minimal dua alternatif beserta konsekuensinya.}
+
+\begin{longtable}{P{0.25\linewidth}P{0.65\linewidth}}
+\toprule
+Pendekatan & Pertimbangan\\
+\midrule
+\endhead
+Konektor terpisah dengan posisi di Kafka (dipilih) & Posisi dan data ditulis dalam transaksi yang sama, sehingga tidak ada celah maupun ganda. Kekurangannya, konektor hanya satu instance karena feed membatasi koneksi, dan pemulihannya mengandalkan \en{restart} pod\\
+Konektor menyimpan posisi di berkas atau basis data sendiri & Lebih mudah dibaca, tetapi posisi dan data tersimpan di dua tempat, sehingga \en{crash} di antaranya menimbulkan celah atau ganda\\
+\en{Watermark} dari \en{heartbeat} atau jam BNPB & Jendela cepat ditutup, tetapi sebagian besar laporan susulan menjadi terlambat. Hal ini terbukti pada versi awal yang menandai 28\% deteksi\\
+Batas terlambat lebih kecil, misalnya 1 jam & State di memori lebih kecil dan kebakaran lebih cepat selesai, tetapi deteksi sah yang datang 3 sampai 5 jam kemudian akan hilang dari kebakarannya\\
+State di Kafka Streams atau Flink & Memberi \en{checkpoint} siap pakai, tetapi menambah komponen besar yang tidak muat di batas memori node, sedangkan SQLite dengan transaksi sudah memberi jaminan yang sama untuk satu instance\\
+Membentuk kebakaran di Aggregator & Tidak perlu layanan baru, tetapi state kebakaran harus dibagi ke banyak instance dan shard, padahal Definisi Kebakaran membutuhkan semua deteksi di sekitar titik yang sama\\
+\bottomrule
+\end{longtable}
 
 \subsection{Batasan yang disadari}
-\pending{Hal yang sengaja tidak ditangani beserta alasannya.}
+
+\begin{itemize}
+\item fire-processor hanya satu instance. Kelompok kebakaran tidak bisa dibagi per partisi tanpa memotong kebakaran di batas partisi, dan satu instance sudah menyusul lonjakan 60 kali dalam batas 60 detik.
+\item Bila disk node hilang, fire-processor membangun ulang state dari offset 0. Di k3s hal ini butuh 307 detik untuk sekitar 888 ribu record, dan selama itu kebakaran baru tertunda. Retensi Kafka 7 hari membatasi apa yang bisa dibangun ulang.
+\item Deteksi yang melewati batas 6 jam tidak mengubah kebakaran. Deteksi itu tetap tersimpan dan terhitung, tetapi tidak menambah anggota kebakaran yang sudah ditutup.
+\item Kebakaran \texttt{shrunk}, \texttt{retracted}, dan \texttt{merged} tetap menjadi HazardEvent karena kontrak M1 tidak memiliki jalur hapus. Klien yang hanya ingin kebakaran aktif harus menyaring \texttt{fire\_status}.
+\item Tabel provinsi untuk \texttt{area\_name} dibuat sendiri dari titik pusat provinsi, sehingga kebakaran dekat batas provinsi bisa mendapat nama tetangganya.
+\end{itemize}
 
 \subsection{Bukti per kriteria}
-\pending{Tabel kriteria, bukti, dan status, mengikuti format P1 sampai P3.}
+
+\begin{longtable}{P{0.25\linewidth}P{0.45\linewidth}P{0.2\linewidth}}
+\toprule
+Kriteria & Bukti & Status\\
+\midrule
+\endhead
+1. HazardEvent WILDFIRE sesuai Definisi Kebakaran & Replay seluruh feed latihan menghasilkan 13.000 kebakaran aktif, sama persis dengan referensi \en{batch} (\bukti{m2-streams-2026-11-07/p4-reference.md}) & Terpenuhi pada feed latihan\\
+2. Pengelompokan dengan waktu deteksi & 0 deteksi terlambat setelah perbaikan \en{watermark}, dan tes \nolinkurl{TestStragglerAfterSilentPeriodIsNotLate} (\bukti{m2-streams-2026-11-07/README.md}) & Terpenuhi\\
+3. \texttt{update} dan \texttt{retract} memperbarui event & 3 kebakaran \texttt{shrunk} pada replay, dengan event yang sama diperbarui (\bukti{m2-streams-2026-11-07/p4-reference.md}) & Terpenuhi\\
+4. Lonjakan 60 kali & Backlog 882 ribu kejadian tersusul dalam sekitar 7 menit, pemroses mutakhir 21 detik setelahnya, dan p95 sampai tersimpan paling lama 10 detik (\bukti{m2-streams-2026-11-07/k3s.md}) & Sebagian, panel \en{dashboard} belum ada\\
+5. Pemroses mati di tengah pengenalan & Pod dihapus lalu lanjut dari offset 888273. Pod dipindah ke node dengan disk kosong lalu membangun ulang 13.948 kebakaran yang sama dengan Audit API (\bukti{m2-streams-2026-11-07/k3s.md}) & Terpenuhi di k3s dua node\\
+6. Perbandingan dengan referensi asisten & 13.000 dari 13.000 cocok dengan referensi \en{batch} buatan sendiri (\bukti{m2-streams-2026-11-07/p4-reference.md}) & Menunggu referensi asisten\\
+7. Feed live saat demo & Belum direkam & Menunggu demo\\
+8. Putus dan menyambung & Feed menutup koneksi 5 kali dan konektor dimatikan paksa, dengan \nolinkurl{bnpb_feed_gaps_total} tetap 0. Di k3s, pod konektor baru mulai tepat di offset 888280 (\bukti{m2-streams-2026-11-07/k3s.md}) & Terpenuhi\\
+\bottomrule
+\end{longtable}
+
+\pending{Tambahkan panel Grafana yang memperlihatkan ketertinggalan selama lonjakan, ulangi pengukuran di cluster tiga node, dan isi kriteria 6 setelah referensi asisten diterima.}
 
 \subsection{Jawaban butir laporan}
-\pending{Jawab butir 1 sampai 4 pada bagian Di laporan Problem 4, termasuk perbandingan dengan dataset referensi asisten.}
+
+\textbf{1. Persoalan dan konsepnya.} Kriteria 2 adalah persoalan \en{event time} lawan \en{processing time}, dengan \en{out-of-order event} dan \en{late data}. Konsep yang dipakai adalah \en{event-time windowing}, \en{watermark}, dan \en{allowed lateness} dari \en{Dataflow model} \cite{dataflow}. Kriteria 4 adalah persoalan \en{burst} dan \en{backpressure}. Kafka berperan sebagai \en{log} penyangga, dan ketertinggalan diukur sebagai \en{consumer lag}. Kriteria 5 adalah persoalan \en{fault-tolerant stateful stream processing}. Konsepnya adalah \en{exactly-once state} lewat penyimpanan atomik state bersama offset input, ditambah \en{idempotent sink} di sisi keluaran.
+
+\textbf{2. Pola pengambilan data dari M1.} Pola \en{polling} M1 ditinggalkan untuk sumber ini, tetapi dua prinsipnya dipertahankan. Feed Satelit adalah aliran SSE dengan offset yang naik tanpa celah, sehingga bertanya berulang kali hanya menambah latensi sebesar jeda \en{polling} dan menambah permintaan tanpa hasil. Feed juga membatasi jumlah koneksi, sehingga satu koneksi yang terus terbuka lebih tepat daripada banyak permintaan pendek. Prinsip M1 yang dipertahankan adalah posisi baca berasal dari sumber, bukan dari jam lokal, dan data ditulis ke Kafka lebih dulu sebelum diproses. Di sini posisi itu adalah \texttt{feed\_offset}, yang ditulis dalam transaksi yang sama dengan datanya.
+
+\textbf{3. Selesai dikenali, keterlambatan, dan letak state.} Sebuah kelompok dianggap selesai dikenali ketika \en{watermark} melewati waktu deteksi terbarunya ditambah 360 menit. Setelah itu tidak ada deteksi yang tidak terlambat yang masih bisa terhubung, karena selisih waktunya pasti melebihi 360 menit. Kebakaran tidak menunggu kelompoknya selesai untuk menjadi HazardEvent. Kebakaran sudah terbit sejak berisi dua deteksi, lalu diperbarui sampai kelompoknya ditutup. Deteksi yang tiba sebelum \en{watermark} melewatinya tetap memperbarui kebakarannya. Deteksi yang lebih tua dari \en{watermark} disimpan sebagai \texttt{late} dan dilaporkan lewat metrik serta \texttt{/stats}. State sementara disimpan di SQLite milik fire-processor pada \en{hostPath} node, dalam transaksi yang sama dengan offset Kafka. Pemroses yang mati melanjutkan dari batch terakhir yang tersimpan dengan state yang sama persis, dan pemroses yang kehilangan disk membaca ulang topik mentah dari awal.
+
+\textbf{4. Jaminan pemrosesan.} Dari feed ke \texttt{bnpb.satellite.raw.v1}, setiap kejadian tertulis tepat sekali karena data dan posisinya berada dalam satu transaksi Kafka. Di dalam fire-processor, state berubah tepat sekali per record karena state dan offset disimpan atomik dan pemrosesan tidak memakai jam dinding. Dari \en{outbox} ke Aggregator, pengirimannya \en{at-least-once}, tetapi \texttt{hazard\_id} yang deterministik dan \en{content hash} di Aggregator membuat efeknya di penyimpanan tepat sekali. Buktinya adalah \nolinkurl{bnpb_feed_gaps_total} yang tetap 0 setelah putus sambung dan \texttt{kill}, tes pemulihan \nolinkurl{services/fire-processor/internal/processor/recovery_test.go} dengan SQLite sungguhan, serta jumlah kebakaran yang sama persis antara pemroses yang membangun ulang state dan Audit API (\bukti{m2-streams-2026-11-07/k3s.md}).
+
+\textbf{Perbandingan dengan referensi.} Referensi asisten belum diterima. Sebagai gantinya, \nolinkurl{services/fire-processor/scripts/fire_reference.py} membangun referensi \en{batch} tanpa kode fire-processor. Referensi ini menerapkan seluruh \texttt{update} dan \texttt{retract} lebih dulu, lalu membentuk kebakaran dari keadaan akhir tanpa batas terlambat. Hasil aliran dan referensi cocok 13.000 dari 13.000. Perbandingan ini juga menemukan titik pusat yang tidak deterministik karena urutan \en{map} Go, yang sudah diperbaiki. Bila nanti ada selisih dengan referensi asisten, penyebab yang kami perkirakan adalah kebakaran \texttt{shrunk}, \texttt{retracted}, dan \texttt{merged} yang tetap kami simpan, perbedaan rumus jarak di ambang 1,0 km, cara menghitung titik pusat, dan tabel provinsi.

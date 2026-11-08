@@ -28,12 +28,12 @@ Migrasi saat aplikasi mulai & Diubah & \en{Job} migrasi terpisah untuk ketiga sh
 Kafka satu broker dengan satu partisi & Diubah & Tiga broker dengan \en{replication factor} 3 dan beberapa partisi & Kehilangan satu node tidak boleh menghentikan aliran data\\
 Redis tanpa penempatan khusus & Diubah & Satu Redis dikunci di node-a & Lebih hemat daripada Sentinel, dan node-a bukan sasaran wajib skenario mati\\
 Tabel \en{quarantine} & Diubah & Tabel \texttt{unprocessed} dengan payload BYTEA, status, dan jumlah percobaan & P3 menuntut pesan tersimpan utuh dan bisa diproses ulang\\
-\en{Circuit breaker} dengan jeda tetap 10 detik & Diubah & \en{Half-open} dengan satu \en{probe} dan \en{jitter} & Permintaan ke Sensor Pantai tidak boleh melonjak saat sensor pulih\\
+\en{Circuit breaker} dengan jeda tetap 10 detik & Diubah & Jeda buka 5 detik yang berlipat sampai 60 detik dengan \en{jitter} 20\%, lalu \en{half-open} dengan satu \en{probe} & Permintaan ke Sensor Pantai tidak boleh melonjak selama sensor sakit maupun saat sensor pulih\\
 \en{Token bucket} per identitas & Diubah & Ditambah kelas prioritas dan slot cadangan & Media harus ditolak lebih dulu daripada Tim Lapangan\\
 Notifier berupa log & Diubah & SSE dari Notifier dengan tanda terima dan jalur prioritas & Nol event kritis hilang harus bisa dibuktikan\\
 Semua klien hanya membaca & Diubah & Tim Lapangan punya \texttt{POST /field-reports} & Kontrak baru pada M2\\
 Verifikasi JWT tanpa toleransi jam & Diubah & \en{Leeway} 60 detik dan \en{refresh} setelah 401 & Skenario jam bergeser kini sengaja diuji\\
-\en{Offset} \en{consumer} hanya di Kafka & Diubah & \en{Offset} ikut disimpan di SQLite & \en{View} bisa dibangun ulang ketika disk node hilang\\
+\en{Offset} \en{consumer} hanya di Kafka & Diubah & \en{Offset} per partisi disimpan di SQLite dalam transaksi yang sama dengan perubahan \en{view}, dan partisi dimulai dari posisi itu & \en{View} yang kehilangan disk dibangun ulang dari Kafka tanpa celah\\
 Asumsi satu host dan satu instance & Dibatalkan & Banyak node dan banyak instance & Bertentangan langsung dengan tujuan M2\\
 \en{Consumer} keluar lalu \en{restart} saat dependensi gagal & Dibatalkan & Jeda dengan \en{backoff} tanpa keluar dari proses & P3 melarang komponen \en{restart} terus-menerus\\
 Respons rusak menggagalkan satu \en{fetch} & Dibatalkan & Respons dipilah per record dan bagian yang rusak disimpan & P3 mewajibkan pesan tetap tersimpan dan pesan lain tetap diproses\\
@@ -42,4 +42,4 @@ Respons rusak menggagalkan satu \en{fetch} & Dibatalkan & Respons dipilah per re
 
 Ringkasnya, 9 keputusan dipertahankan, 16 diubah, dan 3 dibatalkan.
 
-\pending{Tiga baris masih menunggu implementasi selesai, yaitu kelas prioritas Client API, \en{offset consumer} di SQLite, dan \en{exponential backoff} pada \en{circuit breaker}. Baris tersebut disesuaikan dengan keadaan akhir sebelum laporan dikumpulkan.}
+\pending{Baris kelas prioritas Client API masih menunggu implementasi selesai, lalu disesuaikan dengan keadaan akhir sebelum laporan dikumpulkan.}

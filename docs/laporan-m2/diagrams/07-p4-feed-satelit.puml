@@ -1,0 +1,34 @@
+@startuml
+!include ../../laporan/diagrams/theme.puml
+skinparam defaultFontSize 14
+participant "Feed\nSatelit" as feed
+participant "feed-connector" as conn
+participant "Kafka\nsatellite.raw.v1" as raw
+participant "fire-processor" as fire
+database "SQLite\nfire.db" as db
+participant "Kafka\ningest.raw.v1" as ingest
+participant "Aggregator" as agg
+
+== Mulai atau menyambung ulang ==
+conn -> raw : baca feed_offset terbesar\nyang sudah di-commit
+conn -> feed : GET /v1/stream\nLast-Event-ID = offset terakhir
+loop setiap batch 500 kejadian atau 200 ms
+  feed -> conn : detection, update, retract, heartbeat
+  conn -> conn : offset harus naik tepat satu
+  conn -> raw : satu transaksi Kafka\nheader feed_offset dan received_at
+end
+
+== Pemrosesan per batch 1000 record ==
+raw -> fire : read_committed, urut offset
+fire -> fire : kelompokkan dengan event time\nkisi 0,01 derajat, 1 km, 360 menit
+fire -> fire : watermark = median waktu terbaru\ntiap satelit dikurangi 6 jam
+alt deteksi lebih tua dari watermark
+  fire -> fire : status late, dihitung,\ntidak mengubah kebakaran
+else masih dalam batas
+  fire -> fire : perbarui kebakaran, pecah,\natau gabungkan kelompok
+end
+fire -> fire : tutup kelompok yang sudah\ndilewati watermark
+fire -> db : satu transaksi berisi state, outbox,\noffset Kafka, dan watermark
+fire -> ingest : relay outbox, canonical_hazard\nWILDFIRE dengan hazard_id UUIDv5
+ingest -> agg : simpan, content hash\nmenyaring kiriman ulang
+@enduml

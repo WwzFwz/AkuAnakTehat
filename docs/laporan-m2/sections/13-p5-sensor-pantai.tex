@@ -2,22 +2,161 @@
 \section{P5 Sensor Pantai dan Jalur Kritis}
 \label{sec:p5}
 
-\ringkasan{\textbf{Ringkasan.} \pending{Tulis tiga sampai empat kalimat tentang persoalan, mekanisme sensor-adapter dan jalur kritis Notifier, serta hasil utamanya.}}
+\ringkasan{\textbf{Ringkasan.} Sensor Pantai hanya dipanggil oleh sensor-adapter, satu permintaan pada satu waktu, dengan \en{deadline} 2 detik dan \en{circuit breaker} yang membuka setelah tiga kegagalan. Kesehatan sensor dinilai dari umur datanya, bukan dari pengakuan sensor sendiri. Event kritis dikirim lebih dulu ke topik \texttt{bnpb.coastal.critical.v1}, lalu Notifier mendorongnya ke Tim Lapangan lewat SSE dan mengirim ulang sampai ada tanda terima, tanpa melewati PostgreSQL. Di k3s, peringatan kritis uji dikonfirmasi dalam 3,1 sampai 4,5 detik, dan saat sensor dimatikan, breaker menahan 56 siklus lalu menutup sendiri 10 detik setelah sensor kembali.}
 
 \subsection{Identifikasi masalah}
-\pending{Persoalan pada kriteria 2 sampai 5 beserta istilah literaturnya, misalnya \en{circuit breaker}, \en{bulkhead}, \en{retry storm}, \en{load shedding}, \en{gray failure}, \en{service level objective}, dan \en{error budget}.}
+
+Kriteria 2 adalah persoalan masukan yang tidak tepercaya. Data dari sistem pihak lain harus divalidasi di batas sistem, dan data yang gagal disisihkan beserta alasannya seperti \en{dead letter queue} pada P3. Bila tidak, satu \en{poison message} bisa tersimpan sebagai HazardEvent palsu atau menghentikan pemrosesan.
+
+Kriteria 3 adalah persoalan \en{cascading failure}. Sensor yang lambat bisa menghabiskan koneksi, \en{goroutine}, atau memori yang juga dipakai sumber lain. Konsep yang menjawabnya adalah \en{bulkhead} dan \en{timeout}, yaitu memisahkan sumber daya setiap dependensi dan membatasi lama tunggunya \cite{nygard}.
+
+Kriteria 4 memuat tiga persoalan. Pertama, \en{retry storm}, yaitu klien yang terus mencoba saat dependensi sakit sehingga beban justru naik ketika dependensi paling lemah. Jawabannya adalah \en{circuit breaker} dengan \en{exponential backoff} dan \en{jitter}, sesuai hint soal untuk berhenti mengetuk pintu yang tidak pernah dibuka \cite{nygard}. Kedua, \en{gray failure}, yaitu komponen yang mengaku sehat padahal tidak berfungsi bagi penggunanya \cite{gray-failure}. Ketiga, \en{fail fast} dan \en{graceful degradation}, yaitu menjawab segera dengan data terakhir atau status tidak tersedia daripada menunggu \en{timeout}.
+
+Kriteria 5 adalah persoalan \en{overload}. Konsepnya adalah \en{load shedding} dan \en{admission control} berbasis prioritas, sehingga permintaan yang paling penting tetap dilayani ketika kapasitas habis.
+
+Kriteria 1 dan 8 menambah persoalan keandalan pesan. Event kritis membutuhkan \en{at-least-once delivery} sampai ke perangkat dengan \en{acknowledgement} dari penerima, serta \en{service level objective} dan \en{error budget} untuk mengukurnya \cite{sre}.
 
 \subsection{Rancangan dan mekanisme}
-\pending{Isolasi Sensor Pantai, \en{circuit breaker} beserta konfigurasinya, jalur kritis ke Notifier dengan tanda terima, dan kelas prioritas Client API, beserta diagram.}
+
+\diagram{08-p5-jalur-kritis}{Jalur P5. sensor-adapter memanggil Sensor Pantai lewat \en{circuit breaker}, mengirim event kritis lebih dulu ke topik tersendiri, dan Notifier mengirim ulang peringatan sampai CLI Tim Lapangan mengirim tanda terima.}{fig:p5-kritis}
+
+\subsubsection*{Isolasi Sensor Pantai}
+
+Sensor Pantai berjalan sebagai pod sendiri dengan label \texttt{role: sensor}. NetworkPolicy hanya mengizinkan sensor-adapter memanggilnya. sensor-adapter adalah satu-satunya pemanggil, dan ia hanya mengirim satu permintaan pada satu waktu dengan \en{deadline} 2 detik. Inilah \en{bulkhead}-nya. Sensor yang menggantung paling banyak menahan satu koneksi milik satu pod kecil, sedangkan poller BMKG dan PVMBG di Aggregator tidak berbagi apa pun dengannya selain Kafka.
+
+\coderef{services/sensor-adapter/internal/poller/poller.go}
+
+\subsubsection*{\en{Circuit breaker}}
+
+Breaker membuka setelah tiga kegagalan berturut-turut. Kegagalan mencakup jawaban 5xx, \en{timeout}, kesalahan jaringan, dan body yang terpotong. Selama terbuka, sensor-adapter tidak memanggil sensor sama sekali dan siklus itu dihitung sebagai \texttt{short\_circuited}. Jeda buka pertama adalah 5 detik. Setelah jeda habis, breaker masuk \en{half-open} dan meloloskan tepat satu \en{probe}. Probe yang gagal membuka lagi dengan jeda dua kali lipat sampai paling lama 60 detik, sedangkan probe yang berhasil menutup breaker dan mengembalikan jeda ke 5 detik. Setiap jeda diberi \en{jitter} plus minus 20\%. Jawaban 429 menahan breaker selama \texttt{Retry-After} yang diminta sensor.
+
+\coderef{services/sensor-adapter/internal/breaker/breaker.go}
+
+\subsubsection*{Kesehatan dari umur data}
+
+Sensor bisa menjawab 200 dengan data yang sudah kedaluwarsa. Karena itu \texttt{/healthz} sensor tidak dipakai untuk menilai kesehatan. sensor-adapter menganggap sumber sehat bila ada observasi valid yang umurnya paling lama 90 detik menurut \texttt{generated\_at} sensor. Bila tidak, status \texttt{SENSOR\_PANTAI} menjadi \texttt{DEGRADED} dengan \texttt{stale\_since}, dan menjadi \texttt{DOWN} bila breaker terbuka. Status ini dikirim ke Aggregator sebagai \texttt{source\_status}, sehingga Client API menjawab permintaan COASTAL dari penyimpanan beserta keterangan kesegarannya tanpa menunggu sensor.
+
+\coderef{services/sensor-adapter/internal/freshness/tracker.go}
+
+\subsubsection*{Validasi kontrak}
+
+Setiap item divalidasi sendiri-sendiri, yaitu field wajib, tipe, rentang nilai, stasiun yang dikenal, waktu yang tidak di masa depan, dan nilai \texttt{quality}. Item yang melanggar dikirim ke \texttt{bnpb.ingest.raw.v1} sebagai \texttt{contract\_violation} beserta alasannya, lalu disimpan Aggregator di tabel \texttt{unprocessed} dari P3. Item itu tidak pernah menjadi HazardEvent, termasuk bila ditandai kritis. Body yang terpotong disimpan utuh sebagai \texttt{truncated\_response}, dan \en{cursor} tidak maju.
+
+\coderef{services/sensor-adapter/internal/contract/observation.go}
+
+\subsubsection*{Jalur kritis dan tanda terima}
+
+Dalam satu halaman, event kritis dikirim lebih dulu ke \texttt{bnpb.coastal.critical.v1} dan ACK-nya ditunggu. Baru setelah itu data biasa dan pelanggaran kontrak dikirim ke \texttt{bnpb.ingest.raw.v1}, dan \en{cursor} maju setelah semua ACK diterima. Notifier membaca topik kritis dengan \en{consumer group} tersendiri, sehingga jalur ini tidak menunggu \en{ingest}, shard, maupun relay \en{outbox}. Event COASTAL yang sama nanti datang lagi lewat jalur biasa, dan baris \texttt{alerts} yang unik per \texttt{hazard\_id} dan \texttt{severity} membuatnya tidak dikirim dua kali.
+
+Notifier mendorong peringatan kritis lewat \texttt{GET /v1/alerts/stream} begitu barisnya tersimpan. Peringatan yang belum dikonfirmasi dikirim ulang setiap 3 detik sampai CLI memanggil \texttt{POST /v1/alerts/\{id\}/receipt}. Peringatan biasa hanya dikirim lewat putaran ulang, paling banyak 20 per putaran, supaya ribuan peringatan biasa tidak antre di depan peringatan kritis. Posisi baca kedua topik disimpan di SQLite Notifier, sehingga Notifier yang kehilangan disk membaca ulang topik dari awal dan tidak melewatkan event kritis. Jendela kirim 6 jam dihitung dari \texttt{received\_at}, sehingga event lama yang dibaca ulang tidak dikirim lagi ke lapangan.
+
+\coderef{services/notifier/internal/critical/consumer.go}
+\coderef{services/notifier/internal/stream/sse.go}
+
+\subsubsection*{Kelas prioritas di Client API}
+
+\pending{Mekanisme kelas prioritas dan slot cadangan Client API untuk kriteria 5 ditulis bersama implementasinya.}
 
 \subsection{Alternatif dan \en{trade-off}}
-\pending{Minimal dua alternatif beserta konsekuensinya.}
+
+\begin{longtable}{P{0.25\linewidth}P{0.65\linewidth}}
+\toprule
+Pendekatan & Pertimbangan\\
+\midrule
+\endhead
+Breaker dengan jeda berlipat dan satu \en{probe} (dipilih) & Beban ke sensor yang sakit turun menjadi satu permintaan per jeda, dan sensor yang pulih dipakai lagi tanpa intervensi. Kekurangannya, setelah gangguan panjang pemulihan bisa tertunda sampai 60 detik\\
+\en{Retry} dengan \en{backoff} tanpa breaker & Lebih sederhana, tetapi setiap siklus tetap mencoba dan menunggu \en{timeout}, sehingga beban dan latensi naik justru saat sensor sakit\\
+Breaker dengan jeda tetap 10 detik dari M1 & Mudah diprediksi, tetapi sensor yang lama mati tetap menerima permintaan setiap 10 detik, dan semua klien mencoba pada saat yang sama tanpa \en{jitter}\\
+Jalur kritis lewat topik dan \en{consumer} tersendiri (dipilih) & Event kritis tidak menunggu shard \en{failover} atau antrean \en{ingest}. Kekurangannya, ada dua jalur yang harus disaring ganda dengan baris unik\\
+Event kritis lewat jalur biasa saja & Satu jalur lebih mudah dirawat, tetapi peringatan ikut tertahan saat PostgreSQL atau Aggregator bermasalah, padahal batasnya 5 detik\\
+Mengirim peringatan sekali tanpa tanda terima & Lebih ringan, tetapi peringatan yang hilang di jaringan tidak bisa dibedakan dari peringatan yang sampai, sehingga nol event kritis hilang tidak bisa dibuktikan\\
+Kesehatan dari \texttt{/healthz} sensor & Mudah dibaca, tetapi tidak menangkap sensor yang sehat menurut dirinya sendiri padahal datanya kedaluwarsa\\
+\bottomrule
+\end{longtable}
 
 \subsection{Batasan yang disadari}
-\pending{Hal yang sengaja tidak ditangani beserta alasannya, termasuk kontrak Sensor Pantai yang masih disimpulkan dari \en{image}.}
+
+\begin{itemize}
+\item Dokumen kontrak dasar Sensor Pantai belum kami terima. Kontrak yang dipakai disimpulkan dari \en{image}, sehingga nilai \texttt{quality} yang sah, rentang wajar anomali muka laut, dan bentuk daftar stasiun masih berupa asumsi yang bisa diatur lewat konfigurasi.
+\item Profil latihan tidak menghasilkan data yang melanggar kontrak, sehingga jalur pelanggaran baru teruji di tes unit.
+\item Notifier hanya satu instance di node-a dengan SQLite di \en{hostPath}. Kehilangan node-a menghentikan peringatan sampai node itu kembali.
+\item sensor-adapter juga satu instance. Pod yang mati dimulai ulang dari \en{cursor} di berkas, dan observasi yang dibaca ulang menghasilkan \texttt{hazard\_id} yang sama.
+\item Pelanggaran kontrak baru tersimpan di \texttt{unprocessed} setelah shard pemiliknya tersedia. Sampai saat itu pelanggaran aman di Kafka.
+\end{itemize}
 
 \subsection{Bukti per kriteria}
-\pending{Tabel kriteria, bukti, dan status, mengikuti format P1 sampai P3.}
+
+\begin{longtable}{P{0.25\linewidth}P{0.45\linewidth}P{0.2\linewidth}}
+\toprule
+Kriteria & Bukti & Status\\
+\midrule
+\endhead
+1. Event kritis sampai, p95 paling lama 5 detik & Di Compose, 3 dari 3 event kritis dikonfirmasi dalam 0,03 sampai 1,02 detik. Di k3s, 3 dari 3 sampai, lalu setelah perbaikan antrean, 5 event uji dikonfirmasi dalam 3,1 sampai 4,5 detik (\bukti{m2-streams-2026-11-07/k3s.md}) & Teruji di k3s dua node, menunggu \en{game day}\\
+2. Pelanggaran kontrak disisihkan & Tes unit validasi per item. Profil latihan tidak menghasilkan pelanggaran (\bukti{m2-streams-2026-11-07/README.md}) & Teruji di tes unit\\
+3. Sumber lain tetap memenuhi latensi M1 & Saat sensor dimatikan 71 detik, Client API menjawab \texttt{type=SEISMIC} dalam 40 ms (\bukti{m2-streams-2026-11-07/k3s.md}) & Teramati di k3s, menunggu \en{load test}\\
+4. Permintaan tidak melonjak dan pulih sendiri & Sensor hanya menerima 6 permintaan sementara 56 siklus ditahan breaker, \texttt{type=COASTAL} dijawab dalam 64 ms, dan breaker menutup sendiri 10 detik setelah sensor kembali (\bukti{m2-streams-2026-11-07/k3s.md}) & Terpenuhi di k3s dua node\\
+5. Tim Lapangan dilayani, Media ditolak terkendali & Bagian Client API & Menunggu implementasi\\
+6. Kombinasi kegagalan tanpa intervensi & Belum dijalankan & Menunggu \en{game day}\\
+7. Kegagalan dijelaskan dari data & Metrik \nolinkurl{bnpb_sensor_breaker_state}, \nolinkurl{bnpb_sensor_data_age_seconds}, \nolinkurl{bnpb_sensor_requests_total}, dan \en{span} per siklus polling (\codepath{docs/api/metrics.md}) & Sebagian, \en{dashboard} belum ada\\
+8. Target keandalan jalur peringatan & SLO ditulis di \nolinkurl{docs/api/alerts.md}, dan pemakaiannya dihitung dari \nolinkurl{bnpb_alert_delivery_seconds} & Menunggu \en{game day}\\
+\bottomrule
+\end{longtable}
+
+\pending{Isi kolom bukti dari uji tiga node, \en{load test}, dan \en{game day}, termasuk tangkapan layar \en{dashboard} saat sensor bermasalah.}
 
 \subsection{Jawaban butir laporan}
-\pending{Jawab butir 1 sampai 4 pada bagian Di laporan Problem 5, termasuk daftar perilaku menyimpang Sensor Pantai dan \en{post-mortem game day}.}
+
+\textbf{1. Persoalan dan konsepnya.} Kriteria 2 adalah validasi masukan dari sistem yang tidak tepercaya, dengan konsep \en{poison message} dan \en{dead letter queue}. Kriteria 3 adalah \en{cascading failure}, dengan konsep \en{bulkhead} dan \en{timeout}. Kriteria 4 adalah \en{retry storm} dan \en{gray failure}, dengan konsep \en{circuit breaker}, \en{exponential backoff} dengan \en{jitter}, \en{fail fast}, dan \en{graceful degradation}. Kriteria 5 adalah \en{overload}, dengan konsep \en{load shedding} dan \en{admission control} berbasis prioritas.
+
+\textbf{2. Mekanisme ketahanan dan konfigurasinya.} Nilai-nilai berikut adalah bawaan yang juga dipakai di manifest \nolinkurl{deploy/base/apps/sensor.yaml} dan konfigurasi Notifier.
+
+\begin{longtable}{P{0.3\linewidth}P{0.14\linewidth}P{0.46\linewidth}}
+\toprule
+Mekanisme & Nilai & Alasan\\
+\midrule
+\endhead
+\en{Deadline} per permintaan sensor & 2 s & Jauh di bawah batas peringatan 5 detik, sehingga satu permintaan yang menggantung tidak menghabiskan anggaran peringatan\\
+Jeda polling dan jeda minimum & 1 s dan 200 ms & Event kritis terambil paling lambat sekitar 1 detik setelah terbit, dan laju ke sensor paling banyak 5 permintaan per detik saat menghabiskan antrean\\
+Ukuran halaman & 500 item & Banjir data habis dalam beberapa permintaan tanpa respons yang terlalu besar\\
+Ambang breaker & 3 kegagalan & Satu kegagalan sesaat tidak membuka breaker, tetapi sensor yang mati terdeteksi dalam beberapa siklus polling\\
+Jeda buka breaker & 5 s berlipat sampai 60 s, \en{jitter} 20\% & Gangguan singkat cepat dicoba lagi, gangguan panjang hanya menerima satu \en{probe} per menit, dan \en{jitter} mencegah percobaan serentak\\
+Batas basi data & 90 s & Tiga kali jeda status, sehingga satu siklus yang terlewat tidak langsung mengubah status\\
+Satu permintaan berjalan & 1 koneksi & \en{Bulkhead} yang membatasi sumber daya yang bisa ditahan sensor\\
+Kirim ulang peringatan & 3 s & Dua kali kirim ulang masih muat dalam 5 detik bila kiriman pertama hilang\\
+Peringatan biasa per putaran & 20 & Backlog peringatan biasa tidak memenuhi koneksi di depan peringatan kritis\\
+Jendela peringatan & 6 jam dari \texttt{received\_at} & Perangkat yang baru tersambung tetap menerima peringatan yang masih relevan, tanpa menerima ulang event lama\\
+\bottomrule
+\end{longtable}
+
+\textbf{3. Perilaku menyimpang Sensor Pantai.} Dokumen kontrak dasar belum kami terima, sehingga perilaku berikut ditemukan dengan membaca \en{string} biner \en{image} tanpa menjalankannya, lalu sebagian diamati saat uji di Compose dan k3s. Nilai yang tertanam pada skenario latihan tidak dipakai di kode, karena penanganan yang bergantung pada pola profil latihan tidak menyelesaikan persoalan. Rincian lengkapnya ada di \nolinkurl{docs/laporan-m2/catatan-p5-sensor-pantai.md}.
+
+\begin{longtable}{P{0.24\linewidth}P{0.22\linewidth}P{0.44\linewidth}}
+\toprule
+Perilaku & Cara menemukan & Penanganan\\
+\midrule
+\endhead
+Menjawab 503 selama satu jendela waktu & \en{String} \texttt{outage\_503}, lalu teramati di Compose & Breaker terbuka setelah 3 kegagalan dan pulih sendiri dalam sekitar 41 detik\\
+Mati atau dimulai ulang & Teramati di k3s & Breaker terbuka selama pod belum siap. Observasi yang diputar ulang menghasilkan \texttt{hazard\_id} yang sama, sehingga Notifier tidak mengirim ganda\\
+Lambat atau menggantung & \en{String} \texttt{slow} dan \texttt{hang} & \en{Deadline} 2 detik dan satu permintaan berjalan\\
+Body terpotong & \en{String} \texttt{truncate} & Disimpan utuh sebagai \texttt{truncated\_response}, dihitung gagal, dan \en{cursor} tidak maju\\
+Observasi dikirim ulang & \en{String} \texttt{dup} & \texttt{source\_ref\_id} dari stasiun dan waktu observasi, sehingga ulangan disaring \en{content hash} dan baris unik Notifier\\
+Item melanggar kontrak & \en{String} \texttt{invalid} dan enam nama mutasi & Validasi per item, lalu disisihkan ke \texttt{unprocessed} beserta alasannya\\
+Mengaku sehat dengan data kedaluwarsa & Deskripsi soal dan \texttt{/healthz} yang terpisah dari data & Kesehatan dinilai dari umur data menurut \texttt{generated\_at}\\
+Stasiun diam atau data terlambat & \en{String} \texttt{silent} dan \texttt{late} & Stasiun basi dicantumkan di \texttt{/status}, dan event kritis yang terlambat tetap dikirim\\
+Membatasi laju & Galat \texttt{rate\_limited} & Breaker ditahan selama \texttt{Retry-After}\\
+Mengirim semuanya sekaligus & Mode \texttt{flood} & Halaman penuh diambil lagi setelah 200 ms sampai antrean habis\\
+\bottomrule
+\end{longtable}
+
+\pending{Cocokkan tabel ini dengan dokumen kontrak dasar dan profil ujian Sensor Pantai, lalu tandai perilaku yang benar-benar teramati.}
+
+\textbf{4. \en{Post-mortem}.} \en{Game day} belum dijalankan. Sebagai latihan, berikut \en{post-mortem} insiden yang terjadi saat uji di k3s pada 7 November 2026.
+
+\begin{itemize}
+\item \textbf{Deteksi.} Klien uji Tim Lapangan mencatat latensi setiap tanda terima. Satu peringatan kritis baru dikonfirmasi 15,1 detik setelah \texttt{received\_at}, melebihi target 5 detik.
+\item \textbf{Dampak.} Satu dari tiga peringatan kritis terlambat. Tidak ada peringatan yang hilang, tetapi terhadap target 99\% dalam 5 detik, satu keterlambatan dari tiga peringatan menghabiskan seluruh \en{error budget} uji itu.
+\item \textbf{Penyebab.} Backlog feed menghasilkan sekitar 15 ribu peringatan biasa. Notifier mendorong semuanya ke koneksi yang sama, sehingga peringatan kritis antre di belakangnya.
+\item \textbf{Mitigasi dan perbaikan.} Peringatan kritis kini didorong langsung, sedangkan peringatan biasa hanya dikirim lewat putaran ulang, paling banyak 20 per putaran. Dengan backlog yang sama, 5 peringatan kritis uji dikonfirmasi dalam 3,1 sampai 4,5 detik, dan jarak dari \texttt{alert\_raised} sampai tanda terima hanya 0,2 sampai 0,7 detik (\bukti{m2-streams-2026-11-07/k3s.md}).
+\end{itemize}
+
+\pending{Ganti atau lengkapi dengan \en{post-mortem} \en{game day}, termasuk pemakaian \en{error budget} jalur peringatan selama \en{game day}.}
