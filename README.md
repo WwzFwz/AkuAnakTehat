@@ -270,6 +270,18 @@ FIELD=$(token field-team '<secret field-team>')
 
 ### P3, pesan gagal dan laporan lapangan
 
+Kebijakan perubahan skema (kriteria 1) menerima perubahan yang tidak mengubah arti data, dan menahan perubahan yang membuat sistem harus menebak.
+
+| Perubahan | Perlakuan |
+| --- | --- |
+| Field baru ditambahkan | Diterima otomatis, disimpan di `attributes`, dan dicatat sebagai `schema_drift` di log |
+| Urutan field atau spasi berubah | Diterima otomatis |
+| Field wajib hilang, berganti nama, atau berganti tipe | Ditahan sebagai `parked` dengan alasan `schema_incompatible` |
+| Nilai di luar rentang atau referensi tidak dikenal | Ditahan sebagai `parked` dengan alasan `invalid_value` atau `unknown_reference` |
+| Body terpotong, terlalu dalam, bukan UTF-8, atau terlalu besar | Ditahan sebagai `parked`, disimpan utuh, dan pesan lain tetap diproses |
+
+Perubahan yang ditahan diterima setelah dinyatakan di `SCHEMA_ADAPTATIONS`, lalu diproses ulang. Rinciannya ada di [ops](docs/api/ops.md).
+
 Endpoint admin PVMBG Mock hanya bisa dicapai dari dalam cluster, jadi dibuka dulu dengan `kubectl -n $NS port-forward svc/pvmbg-mock 8082:8082`.
 
 | Kriteria | Perintah | Yang diperiksa |

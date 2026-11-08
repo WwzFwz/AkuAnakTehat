@@ -1,0 +1,108 @@
+% !TeX root = ../main.tex
+\section{P3 Pesan Gagal dan Laporan Lapangan}
+\label{sec:p3}
+
+\ringkasan{\textbf{Ringkasan.} Pesan yang tidak bisa diproses tidak dibuang dan tidak menghentikan pesan lain. Pesan itu disimpan utuh sebagai \en{byte} mentah di tabel \texttt{unprocessed} beserta alasan dan statusnya, lalu dapat diproses ulang setelah sistem disesuaikan. Laporan Tim Lapangan baru dibalas 202 setelah Kafka menerimanya, dan penyimpanannya idempoten berdasarkan \texttt{report\_id}, sehingga laporan yang dikirim ulang tersimpan tepat sekali.}
+
+\subsection{Identifikasi masalah}
+
+Kriteria 2 adalah persoalan \en{schema evolution}, yaitu sumber yang mengubah bentuk datanya tanpa pemberitahuan. Sistem harus memutuskan perubahan mana yang aman diterima dan mana yang harus ditahan. Kriteria 3 adalah persoalan \en{poison pill} atau \en{poison message}, yaitu satu pesan rusak yang bisa membuat komponen \en{crash} berulang kali bila tidak dipisahkan. Kriteria 4 berkaitan dengan \en{dead letter queue}, yaitu tempat menyimpan pesan gagal supaya bisa diperiksa dan diproses ulang, beserta kebutuhan \en{idempotent consumer} supaya proses ulang tidak menggandakan data. Kriteria 6 adalah persoalan \en{at-least-once delivery}, yaitu pesan yang bisa terkirim lebih dari sekali karena balasan hilang di jalan.
+
+\subsection{Rancangan dan mekanisme}
+
+\diagram{05-p3-pesan-gagal}{Alur pesan gagal. Body yang rusak dan record yang tidak cocok skema disimpan di \texttt{unprocessed}, lalu diproses ulang setelah adaptasi skema ditinjau.}{fig:p3-gagal}
+
+\subsubsection*{Pemeriksaan bertahap}
+
+Pekerja \en{ingest} memeriksa seluruh body sebelum mencoba \en{decode}, yaitu ukuran, validitas UTF-8, kedalaman JSON maksimal 64 tingkat, dan keutuhan sintaks. Body di atas 15 MiB tidak dikirim utuh ke Kafka, melainkan diwakili 1 MiB pertama beserta ukuran asli dan SHA-256. Bila body lolos, setiap elemen \en{array} diproses sendiri-sendiri, sehingga satu elemen yang gagal tidak menggagalkan elemen lain.
+
+\subsubsection*{Tabel \texttt{unprocessed}}
+
+Setiap pesan gagal disimpan dengan payload \texttt{BYTEA} apa adanya, sumber, waktu terima, alasan, dan status. Status \texttt{retrying} dipakai untuk kegagalan sementara seperti shard yang tidak tersedia, dan dicoba otomatis dengan \en{exponential backoff} dari 5 detik sampai 5 menit. Status \texttt{parked} dipakai untuk pesan yang tidak akan berhasil tanpa perubahan sistem, misalnya skema yang tidak kompatibel. Status \texttt{recovered} menandai pesan yang sudah berhasil diterapkan. Pesan disimpan di shard pemilik HazardEvent-nya bila kuncinya masih terbaca, dan di shard lain yang terjangkau bila tidak, karena kehilangan pesan gagal lebih buruk daripada menyimpannya di tempat lain.
+
+Urutan per HazardEvent juga dijaga. Bila sebuah pesan untuk \texttt{source\_ref\_id} tertentu tertahan, pesan berikutnya untuk kunci yang sama ikut ditahan dengan alasan \texttt{held\_behind}, supaya data lama tidak menimpa data yang lebih baru setelah pesan penahannya pulih. Record yang sama yang terambil ulang di setiap siklus polling hanya disimpan sekali selama barisnya masih terbuka.
+
+\coderef{services/aggregator/internal/application/ingest/unprocessed.go}
+
+\subsubsection*{Penyesuaian dan proses ulang}
+
+Perubahan skema yang sudah ditinjau tim dinyatakan di \texttt{SCHEMA\_ADAPTATIONS} pada ConfigMap Aggregator, misalnya \texttt{rename:pvmbg.volcanic-reports:level:alert\_level}. Setelah Aggregator di-\en{rollout} ulang, BNPB Internal Ops memanggil \texttt{POST /v1/ops/unprocessed/reprocess}. Pesan yang tertahan diproses urut waktu terima, dan pesan yang perubahannya belum dinyatakan tetap \texttt{parked} karena sistem tidak menebak arti field baru.
+
+\subsubsection*{Laporan Tim Lapangan}
+
+\diagram{06-p3-laporan-lapangan}{Jalur laporan Tim Lapangan. Balasan 202 hanya dikirim setelah Kafka menerima laporan, dan penyimpanan memakai \texttt{report\_id} sebagai kunci unik.}{fig:p3-laporan}
+
+Kontrak \texttt{docs/api/field-reports.md} mewajibkan klien membuat \texttt{report\_id} berupa UUID sebelum pengiriman pertama, menyimpannya secara lokal, dan memakainya lagi saat mengirim ulang. Client API meneruskan laporan ke \texttt{bnpb.field-reports.v1} dengan \texttt{acks=all}, lalu baru membalas 202 setelah broker mengonfirmasi. Bila Kafka tidak bisa menerima, Client API membalas 503 dengan \texttt{Retry-After} dan tidak pernah mengirim 202 palsu. Pekerja \en{ingest} menyimpan laporan dengan \texttt{INSERT ... ON CONFLICT (report\_id) DO NOTHING}, lalu membandingkan \en{hash} isi laporan bila \texttt{report\_id} sudah ada. Isi yang sama dihitung sebagai duplikat, sedangkan isi yang berbeda dihitung sebagai konflik dan salinan pertama dipertahankan. \en{Hash} itu tidak mencakup waktu terima, supaya pengiriman ulang yang identik tidak dianggap konflik.
+
+\coderef{services/aggregator/internal/application/ingest/fieldreport.go}
+
+\pending{Perintah kirim laporan di CLI Tim Lapangan masih dikerjakan. Sesuaikan paragraf ini setelah perintah itu selesai.}
+
+\subsection{Alternatif dan \en{trade-off}}
+
+\begin{longtable}{P{0.25\linewidth}P{0.65\linewidth}}
+\toprule
+Pendekatan & Pertimbangan\\
+\midrule
+\endhead
+Tabel \texttt{unprocessed} di shard (dipilih) & Pesan gagal bisa dicari, difilter, dan diproses ulang dengan SQL, serta ikut tereplikasi seperti data lain. Kekurangannya, pesan gagal tersebar di shard sehingga daftar Ops harus membaca semua shard\\
+\en{Dead letter topic} di Kafka saja & Cocok untuk \en{consumer} M1, tetapi isinya sulit dicari per sumber atau alasan dan terhapus setelah masa retensi, sedangkan P3 meminta pesan bisa diperiksa dan diproses ulang setelah sistem diperbaiki\\
+Menebak arti field baru secara otomatis & Mengurangi pesan yang tertahan, tetapi berisiko menyimpan data yang salah tanpa disadari, misalnya level gunung api yang tertukar\\
+Membalas 202 sebelum Kafka menerima laporan & Lebih cepat, tetapi laporan bisa hilang ketika Client API mati tepat setelah membalas, sehingga melanggar kriteria 6\\
+\bottomrule
+\end{longtable}
+
+\subsection{Batasan yang disadari}
+
+\begin{itemize}
+\item Penyesuaian skema masih membutuhkan \en{rollout} ulang Aggregator, karena aturannya dibaca dari ConfigMap saat mulai.
+\item Body di atas 15 MiB tidak bisa diproses ulang secara utuh, karena yang tersimpan hanya 1 MiB pertama beserta ukuran dan SHA-256-nya.
+\item Laporan lapangan baru tersimpan setelah shard pemiliknya tersedia. Sampai saat itu laporan aman di Kafka selama masa retensinya.
+\end{itemize}
+
+\subsection{Bukti per kriteria}
+
+\begin{longtable}{P{0.25\linewidth}P{0.4\linewidth}P{0.25\linewidth}}
+\toprule
+Kriteria & Bukti & Status\\
+\midrule
+\endhead
+1. Perilaku sesuai deklarasi skema & Respons PVMBG Mock untuk setiap mode dan isi \texttt{unprocessed} & Menunggu uji di cluster\\
+2. Pesan gagal tersimpan utuh & Daftar dan payload dari rute Ops & Menunggu uji di cluster\\
+3. Pesan rusak tidak menjatuhkan komponen & Jumlah \en{restart} pod selama mode \texttt{truncated}, \texttt{deep}, \texttt{invalid\_utf8}, dan \texttt{oversized} & Menunggu uji di cluster\\
+4. Proses ulang tanpa duplikat & Status \texttt{recovered} dan jumlah HazardEvent sebelum dan sesudah & Menunggu uji di cluster\\
+5. Hanya BNPB Internal Ops & Jawaban 403 untuk token Media dan Tim Lapangan & Menunggu uji di cluster\\
+6. Laporan 202 tidak hilang & Laporan dikirim dua kali saat Aggregator mati, lalu tersimpan sekali & Menunggu uji di cluster\\
+\bottomrule
+\end{longtable}
+
+\pending{Isi kolom bukti dari uji di cluster tiga node.}
+
+\subsection{Jawaban butir laporan}
+
+\textbf{1. Persoalan dan konsepnya.} Kriteria 2 adalah \en{schema evolution}. Kriteria 3 adalah \en{poison pill}. Kriteria 4 adalah \en{dead letter queue} yang dilengkapi \en{idempotent consumer}. Kriteria 6 adalah \en{at-least-once delivery} yang digabung dengan penerima idempoten.
+
+\textbf{2. Kebijakan perubahan skema.} Sistem menerima perubahan yang tidak mengubah arti data yang sudah dipahami, dan menahan perubahan yang membuat sistem harus menebak.
+
+\begin{longtable}{P{0.36\linewidth}P{0.18\linewidth}P{0.36\linewidth}}
+\toprule
+Perubahan & Perlakuan & Alasan\\
+\midrule
+\endhead
+Field baru ditambahkan & Diterima otomatis & Record tetap lengkap. Field baru ikut disimpan di \texttt{attributes} dan dicatat sebagai \texttt{schema\_drift} di log supaya tim tahu\\
+Urutan field atau spasi berubah & Diterima otomatis & Tidak mengubah arti data\\
+Field wajib hilang & Ditahan (\texttt{parked}) & Data tidak bisa disimpan dengan benar tanpa field itu\\
+Field berganti nama & Ditahan (\texttt{parked}) & Sistem tidak boleh menebak bahwa nama baru berarti sama dengan nama lama\\
+Tipe field berubah & Ditahan (\texttt{parked}) & Misalnya level gunung api yang berubah dari teks menjadi angka membutuhkan aturan pemetaan yang ditinjau\\
+Nilai di luar rentang atau referensi tidak dikenal & Ditahan (\texttt{parked}) & Data yang mustahil tidak boleh menjadi HazardEvent\\
+Body rusak, terlalu dalam, bukan UTF-8, atau terlalu besar & Ditahan (\texttt{parked}) & Disimpan utuh supaya bisa diperiksa, tanpa menghentikan pesan lain\\
+\bottomrule
+\end{longtable}
+
+Perubahan yang ditahan dapat diterima setelah tim menyatakannya di \texttt{SCHEMA\_ADAPTATIONS}, yaitu \texttt{rename} untuk field yang berganti nama dan \texttt{level\_number} untuk level gunung api yang berubah menjadi angka 1 sampai 4.
+
+\textbf{3. Simpan, periksa, proses ulang, dan cegah duplikat.} Pesan gagal disimpan di \texttt{unprocessed} seperti dijelaskan di atas. BNPB Internal Ops memeriksanya lewat \texttt{GET /v1/ops/unprocessed} dan \texttt{GET /v1/ops/unprocessed/\{message\_id\}/payload}, lalu memicu \texttt{POST /v1/ops/unprocessed/reprocess}. Rute ini hanya bisa dipakai token dengan \en{scope} \texttt{ops:failed:read} dan \texttt{ops:failed:write}. Duplikat dicegah tiga lapis, yaitu kunci unik \texttt{hazard\_id} yang deterministik, \en{content hash} yang mencegah versi ganda, dan posisi Kafka yang tersimpan per HazardEvent sehingga data lama tidak menimpa data yang lebih baru.
+
+\textbf{4. Jaminan pengiriman laporan Tim Lapangan.} Jalur laporan memberi \en{at-least-once delivery} ditambah penerima idempoten, sehingga efek akhirnya terjadi tepat sekali. Balasan 202 berarti laporan sudah tersimpan di Kafka pada replika \en{in-sync}, sehingga komponen penerima boleh mati kapan saja setelahnya. Bila balasan hilang, CLI mengirim ulang dengan \texttt{report\_id} yang sama, dan kunci unik di penyimpanan menyaringnya.
+
+\pending{Lampirkan bukti laporan yang dikirim dua kali saat Aggregator dimatikan lalu tersimpan sekali.}

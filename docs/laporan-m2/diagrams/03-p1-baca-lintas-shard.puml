@@ -1,0 +1,32 @@
+@startuml
+!include ../../laporan/diagrams/theme.puml
+skinparam defaultFontSize 14
+participant "Client API" as api
+participant "Aggregator\n(query)" as agg
+database "shard-1\nprimary" as s1
+database "shard-2\nprimary" as s2
+database "shard-2\nreplica" as s2r
+database "shard-3\nprimary" as s3
+
+api -> agg : GET /internal/hazards?limit=50
+note over agg : Satu permintaan per shard berjalan\nparalel dengan batas UNIT_READ_TIMEOUT 1 s\ndi dalam REQUEST_TIMEOUT 1,5 s
+par
+  agg -> s1 : SELECT ... ORDER BY occurred_at DESC
+  s1 --> agg : 50 baris
+else
+  agg -> s2 : SELECT ...
+  s2 -[#B03A2E]->x agg : tidak terjangkau
+  agg -> s2r : coba replica
+  s2r --> agg : 50 baris, mungkin sedikit tertinggal
+else
+  agg -> s3 : SELECT ...
+  s3 --> agg : 50 baris
+end
+agg -> agg : gabungkan dari occurred_at terbaru, lalu hazard_id\npotong 50 dan buat cursor
+agg --> api : data, partial=false, unavailable_units=[]
+note over api, s3
+  Bila primary dan replica sebuah shard sama-sama tidak menjawab,
+  jawaban tetap dikirim dari shard lain dengan partial=true dan
+  unavailable_units berisi unit itu, sehingga klien tahu data belum lengkap.
+end note
+@enduml

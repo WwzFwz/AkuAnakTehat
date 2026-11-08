@@ -1,0 +1,25 @@
+% !TeX root = ../main.tex
+\section{Bonus}
+\label{sec:bonus}
+
+Kelompok mengerjakan dua dari tiga bonus, karena nilai akhir dibatasi 110. Bonus komponen AI tidak diambil, karena membutuhkan layanan dan memori tambahan pada laptop yang sudah penuh.
+
+\subsection{Node pada host fisik berbeda}
+
+node-a dan node-b berjalan di laptop pertama, sedangkan node-c berjalan di laptop kedua. Kedua laptop terhubung ke satu \en{hotspot}, dan setiap VM memakai adaptor \en{bridged} dengan alamat tetap, sehingga lalu lintas antar-node melewati jaringan nyata. Opsi \texttt{-Bridge} dan \texttt{-Addresses} pada \texttt{scripts/cluster/create-vms.ps1} membuat VM dengan pengaturan ini.
+
+Bukti yang dikumpulkan meliputi tampilan kedua host saat demo, latensi antar-node dan keterlambatan data pada jaringan nyata, serta pemutusan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua. Saat Wi-Fi dimatikan, sistem diharapkan berperilaku seperti kehilangan node pada P1 kriteria 4, lalu pulih setelah Wi-Fi menyala kembali.
+
+\coderef{scripts/cluster/create-vms.ps1}
+
+\pending{Isi hasil ukur latensi antar-node, keterlambatan data, dan perilaku sistem saat Wi-Fi dicabut.}
+
+\subsection{Kapasitas yang menyesuaikan diri}
+
+Client API memakai \en{HorizontalPodAutoscaler} yang menjaga jumlah instance antara dua dan lima berdasarkan pemakaian CPU terhadap \en{request} 200m, dengan ambang 70\%. Saat beban naik, \en{autoscaler} boleh menambah dua pod setiap 15 detik. Saat beban turun, \en{autoscaler} menunggu satu menit lalu mengurangi paling banyak satu pod per menit, sehingga \texttt{preStop} 5 detik sempat mengosongkan setiap pod yang dibuang. Deployment Client API tidak menetapkan jumlah \en{replica}, karena nilai tetap akan mengembalikan jumlah pod setiap kali deploy dijalankan ulang.
+
+Aggregator sengaja tidak memakai \en{autoscaler}, karena P2 kriteria 6 mengubah jumlah instance Aggregator secara manual dari tiga menjadi lima lalu dua, dan \en{autoscaler} akan membatalkan perubahan itu.
+
+\coderef{deploy/base/apps/client-api-autoscaling.yaml}
+
+\pending{Lampirkan grafik jumlah pod Client API dan pemakaian CPU selama \en{load test} naik dan turun.}

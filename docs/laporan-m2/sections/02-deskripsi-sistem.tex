@@ -1,0 +1,41 @@
+% !TeX root = ../main.tex
+\section{Deskripsi Umum Sistem}
+\label{sec:deskripsi}
+
+Platform Koordinasi Kebencanaan BNPB menggabungkan data bencana dari beberapa instansi, lalu menyajikannya kepada pengguna sesuai hak aksesnya. Milestone 1 membangun sistem ini di satu host dengan Docker Compose. Milestone 2 memindahkan sistem yang sama ke Kubernetes dengan tiga node, lalu menguji apakah sistem tetap benar ketika data bertambah besar, instance bertambah banyak, dan node atau sumber data bermasalah.
+
+\subsection{Sumber data dan pengguna}
+
+Sistem menerima data dari empat sumber. BMKG dan PVMBG tetap berupa \en{mock} sintetis dari M1, sedangkan Feed Satelit dan Sensor Pantai disediakan asisten. Selain itu, Tim Lapangan kini dapat mengirim laporan dari lokasi bencana.
+
+\begin{tabularx}{\linewidth}{P{0.2\linewidth}P{0.22\linewidth}Y}
+\toprule
+Sumber & Cara masuk & Jenis bahaya yang dihasilkan\\
+\midrule
+BMKG & \en{Polling} oleh Aggregator & \texttt{SEISMIC}, termasuk peringatan tsunami di \texttt{attributes}\\
+PVMBG & \en{Polling} oleh Aggregator & \texttt{VOLCANIC}\\
+Feed Satelit & \en{Server-Sent Events} yang dibaca feed-connector & \texttt{WILDFIRE}, setelah deteksi titik panas dibentuk menjadi kebakaran\\
+Sensor Pantai & \en{Polling} oleh sensor-adapter & \texttt{COASTAL}, dengan event kritis yang dikirim lewat jalur tersendiri\\
+Tim Lapangan & \texttt{POST /field-reports} & Laporan lapangan yang disimpan terpisah dan tidak menjadi HazardEvent\\
+\bottomrule
+\end{tabularx}
+
+Pengguna sistem sama dengan M1, yaitu Media, BNPB Internal Ops, Tim Lapangan, dan Pemda. Setiap pengguna mendapat token JWT dengan \en{scope} yang membatasi data yang boleh dibaca dan aksi yang boleh dilakukan.
+
+\subsection{Lingkup Milestone 2}
+
+Milestone 2 berisi lima problem yang masing-masing menguji satu sifat sistem terdistribusi.
+
+\begin{tabularx}{\linewidth}{P{0.11\linewidth}P{0.25\linewidth}Y}
+\toprule
+Problem & Topik & Yang harus dibuktikan\\
+\midrule
+P1 & Penyimpanan terbagi & Tidak ada node yang memegang seluruh data, tetapi kehilangan satu node tidak menghilangkan HazardEvent apa pun\\
+P2 & Banyak instance Aggregator & Setiap sumber diambil tepat sekali walaupun jam bergeser atau sebuah instance membeku, dan sistem tahan beban 10.000 \en{virtual user}\\
+P3 & Pesan gagal dan laporan lapangan & Pesan yang tidak bisa diproses tersimpan utuh dan bisa diproses ulang, dan laporan yang sudah dibalas 202 tidak pernah hilang\\
+P4 & Feed Satelit & Deteksi titik panas dibentuk menjadi kebakaran berdasarkan waktu kejadian, termasuk data yang datang terlambat\\
+P5 & Sensor Pantai & Event kritis tidak hilang dan sistem tetap melayani walaupun sensor lambat, salah, atau mati\\
+\bottomrule
+\end{tabularx}
+
+Kelompok juga mengerjakan dua bonus, yaitu node pada host fisik berbeda dan kapasitas yang menyesuaikan diri. Keduanya dijelaskan pada Bagian~\ref{sec:bonus}.
