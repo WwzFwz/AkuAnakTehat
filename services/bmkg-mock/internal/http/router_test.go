@@ -15,6 +15,7 @@ import (
 
 	"example.com/akuanaktehat/bmkg-mock/internal/config"
 	"example.com/akuanaktehat/bmkg-mock/internal/domain"
+	"example.com/akuanaktehat/bmkg-mock/internal/observability"
 	"example.com/akuanaktehat/bmkg-mock/internal/store"
 )
 
@@ -26,11 +27,26 @@ type fixture struct {
 }
 
 func newFixture() fixture {
+	return buildFixture(io.Discard, 0)
+}
+
+func newLoggedFixture(logs io.Writer) fixture {
+	return buildFixture(logs, 0)
+}
+
+// newDelayedFixture holds data requests long enough that only cancellation can end them.
+func newDelayedFixture() fixture {
+	return buildFixture(io.Discard, time.Hour)
+}
+
+func buildFixture(logs io.Writer, delay time.Duration) fixture {
 	sum := sha256.Sum256([]byte(dataKey))
-	cfg := config.Config{KeyHash: hex.EncodeToString(sum[:])}
+	cfg := config.Config{KeyHash: hex.EncodeToString(sum[:]), FixedDelay: delay}
 	data := store.New()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return fixture{handler: New(cfg, data, logger), data: data}
+	handler := New(Dependencies{
+		Config: cfg, Data: data, Metrics: observability.NewMetrics(), Logger: slog.New(slog.NewJSONHandler(logs, nil)),
+	})
+	return fixture{handler: handler, data: data}
 }
 
 func (f fixture) serve(r *http.Request) *httptest.ResponseRecorder {
@@ -126,7 +142,7 @@ func TestTsunamiWarningsFilterOnModificationTime(t *testing.T) {
 }
 
 func TestDataRouteWritesNothingWhenRequestIsCancelled(t *testing.T) {
-	f := newFixture()
+	f := newDelayedFixture()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 

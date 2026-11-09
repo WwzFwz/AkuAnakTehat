@@ -3,16 +3,26 @@ package httpapi
 import (
 	"example.com/akuanaktehat/bmkg-mock/internal/auth"
 	"example.com/akuanaktehat/bmkg-mock/internal/config"
+	"example.com/akuanaktehat/bmkg-mock/internal/observability"
 	"example.com/akuanaktehat/bmkg-mock/internal/store"
 	"log/slog"
 	"net/http"
 )
 
-func New(cfg config.Config, data *store.Memory, logger *slog.Logger) http.Handler {
+type Dependencies struct {
+	Config  config.Config
+	Data    *store.Memory
+	Metrics *observability.Metrics
+	Logger  *slog.Logger
+}
+
+func New(deps Dependencies) http.Handler {
+	cfg, data := deps.Config, deps.Data
 	mux := http.NewServeMux()
 	health := func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) }
 	mux.HandleFunc("GET /health", health)
 	mux.HandleFunc("GET /ready", health)
+	mux.Handle("GET /metrics", deps.Metrics.Handler())
 	for _, path := range []string{"/seismic-events", "/tsunami-warnings"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			if !auth.Matches(r.Header.Get("X-BMKG-Key"), cfg.KeyHash) {
@@ -34,5 +44,5 @@ func New(cfg config.Config, data *store.Memory, logger *slog.Logger) http.Handle
 			}
 		})
 	}
-	return observe(mux, logger)
+	return observe(mux, deps.Metrics, deps.Logger)
 }
