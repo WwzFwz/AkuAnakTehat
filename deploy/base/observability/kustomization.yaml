@@ -5,7 +5,11 @@ kind: Kustomization
 namespace: sistem-informasi-kebencanaan-bnpb
 resources:
   - prometheus/prometheus.yaml
+  - grafana/grafana.yaml
 configMapGenerator:
   - name: prometheus-config
     files:
       - prometheus/prometheus.yml
+  - name: grafana-datasources
+    files:
+      - grafana/datasources.yaml
