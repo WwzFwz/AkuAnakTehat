@@ -9,11 +9,14 @@ type bucket struct {
 	tokens  float64
 	updated time.Time
 }
+
+// Limits admits a request when its class has a free slot and its client still has
+// rate budget. Rate budget is per token subject, so all Media users share one bucket.
 type Limits struct {
 	mu          sync.Mutex
 	clients     map[string]bucket
 	rate, burst int
-	slots       chan struct{}
+	admission   *Admission
 }
 
 type RejectReason uint8
@@ -24,17 +27,15 @@ const (
 	ConcurrencyLimited
 )
 
-func New(rate, burst, concurrent int) *Limits {
-	return &Limits{clients: map[string]bucket{}, rate: rate, burst: burst, slots: make(chan struct{}, concurrent)}
+func New(rate, burst int, admission *Admission) *Limits {
+	return &Limits{clients: map[string]bucket{}, rate: rate, burst: burst, admission: admission}
 }
 
 func (l *Limits) Enter(id string) (func(), RejectReason) {
-	select {
-	case l.slots <- struct{}{}:
-	default:
+	release, ok := l.admission.Acquire(ClassOf(id))
+	if !ok {
 		return nil, ConcurrencyLimited
 	}
-	release := func() { <-l.slots }
 
 	l.mu.Lock()
 	now := time.Now()

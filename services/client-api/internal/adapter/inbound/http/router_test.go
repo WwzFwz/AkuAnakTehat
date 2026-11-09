@@ -48,7 +48,7 @@ func TestHTTPProjectionAndForbiddenRequests(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			u := &upstream{}
-			h := New(application.Service{Upstream: u}, authn.Verifier{Key: pub, Issuer: "test", Audience: "test"}, middleware.New(100, 100, 10), 100, 500)
+			h := New(application.Service{Upstream: u}, authn.Verifier{Key: pub, Issuer: "test", Audience: "test"}, middleware.New(100, 100, middleware.NewAdmission(10, 0)), 100, 500)
 			claims := authn.Claims{Scope: tc.scope, RegisteredClaims: jwt.RegisteredClaims{Issuer: "test", Audience: jwt.ClaimStrings{"test"}, Subject: "test", ID: "unique", IssuedAt: jwt.NewNumericDate(time.Now()), ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute))}}
 			token, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(priv)
 			if err != nil {

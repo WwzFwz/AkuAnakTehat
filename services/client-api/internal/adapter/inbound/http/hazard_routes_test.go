@@ -48,7 +48,7 @@ func newHazardFixture(t *testing.T) hazardFixture {
 	}
 	upstream := &scriptedUpstream{page: application.Page{Data: []map[string]any{}, Sources: []application.Source{}}}
 	verifier := authn.Verifier{Key: public, Issuer: "test", Audience: "test"}
-	handler := New(application.Service{Upstream: upstream}, verifier, middleware.New(100, 100, 10), 100, 500)
+	handler := New(application.Service{Upstream: upstream}, verifier, middleware.New(100, 100, middleware.NewAdmission(10, 0)), 100, 500)
 	return hazardFixture{handler: handler, upstream: upstream, token: testToken(t, private, "media")}
 }
 
