@@ -14,3 +14,9 @@ configMapGenerator:
   - name: grafana-datasources
     files:
       - grafana/datasources.yaml
+  - name: grafana-dashboard-providers
+    files:
+      - grafana/dashboards.yaml
+  - name: grafana-dashboards
+    files:
+      - grafana/dashboards/services.json

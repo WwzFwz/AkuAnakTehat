@@ -44,6 +44,16 @@ plugin dan tidak memeriksa pembaruan, karena node bisa saja tanpa internet.
 NetworkPolicy di [grafana/grafana.yaml](grafana/grafana.yaml) membuka port 3000 Grafana dan
 mengizinkan Grafana membaca Prometheus di port 9090.
 
+Dashboard diprovisikan dari file JSON di [grafana/dashboards/](grafana/dashboards/) ke folder
+BNPB di Grafana. Perubahan lewat UI tidak disimpan, jadi ubah file JSON-nya lalu deploy ulang.
+
+| Dashboard | Isi |
+| --- | --- |
+| [Layanan BNPB](grafana/dashboards/services.json) (`bnpb-services`) | Per layanan: throughput, error rate 5xx, latensi p95, penolakan 429, kode status, dan target scrape yang hidup. Per rute: throughput dan p95. Dependensi keluar: p95 dan kegagalan per dependensi, serta Kafka. Sumber daya: memori dan CPU per pod dan per node. Pilihan `Layanan` di atas menyaring semua panel |
+
+Error rate hanya menghitung 5xx. Penolakan terkontrol 429 ditampilkan di panel sendiri, karena
+spesifikasi memisahkan keduanya pada P2.6 dan P5.5.
+
 ## Jaeger
 
 Semua layanan mengirim span lewat OTLP HTTP ke `http://jaeger-collector:4318`, alamat yang
