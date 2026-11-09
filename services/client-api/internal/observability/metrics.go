@@ -26,6 +26,7 @@ type Metrics struct {
 	httpDuration     *prometheus.HistogramVec
 	outboundRequests *prometheus.CounterVec
 	outboundDuration *prometheus.HistogramVec
+	kafkaProduced    *prometheus.CounterVec
 }
 
 func NewMetrics() *Metrics {
@@ -36,6 +37,7 @@ func NewMetrics() *Metrics {
 		"dependency", "operation", "outcome")
 	m.outboundDuration = m.histogram("bnpb_outbound_request_duration_seconds", "Dependency call duration.",
 		"dependency", "operation")
+	m.kafkaProduced = m.counter("bnpb_kafka_records_produced_total", "Kafka records produced.", "topic", "outcome")
 	m.registry.MustRegister(prometheus.NewGoCollector(), prometheus.NewProcessCollector(prometheus.ProcessCollectorOpts{}))
 	return m
 }
@@ -76,6 +78,15 @@ func (m *Metrics) ObserveOutbound(call OutboundCall) {
 	}
 	m.outboundRequests.WithLabelValues(call.Dependency, call.Operation, outcome).Inc()
 	m.outboundDuration.WithLabelValues(call.Dependency, call.Operation).Observe(call.Elapsed.Seconds())
+}
+
+// ObserveProduced counts one record sent to topic; err is the broker's answer.
+func (m *Metrics) ObserveProduced(topic string, err error) {
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	m.kafkaProduced.WithLabelValues(topic, outcome).Inc()
 }
 
 // AdmissionSource reports the admission state the metrics read at scrape time.

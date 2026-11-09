@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,6 +48,19 @@ func TestRejectionsAreExposedPerClassAndReason(t *testing.T) {
 	want := `bnpb_admission_rejected_total{class="media",reason="overloaded",service="client-api"} 7`
 	if !strings.Contains(body, want) {
 		t.Fatalf("missing %s in\n%s", want, body)
+	}
+}
+
+func TestRefusedRecordIsCountedAsError(t *testing.T) {
+	metrics := NewMetrics()
+
+	metrics.ObserveProduced("bnpb.field-reports.v1", errors.New("not enough replicas"))
+
+	recorder := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	want := `bnpb_kafka_records_produced_total{outcome="error",service="client-api",topic="bnpb.field-reports.v1"} 1`
+	if !strings.Contains(recorder.Body.String(), want) {
+		t.Fatalf("missing %s in\n%s", want, recorder.Body.String())
 	}
 }
 

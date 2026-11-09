@@ -43,7 +43,7 @@ func main() {
 	}
 	app := application.Service{Upstream: upstream}
 	verifier := authn.Verifier{Key: key, Issuer: c.Issuer, Audience: c.Audience, Leeway: c.Leeway}
-	reports, err := kafka.NewReportPublisher(c.KafkaBrokers)
+	reports, err := kafka.NewReportPublisher(c.KafkaBrokers, metrics)
 	if err != nil {
 		log.Error("configuration failed", "error", err)
 		os.Exit(1)

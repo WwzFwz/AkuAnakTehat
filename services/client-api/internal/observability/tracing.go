@@ -60,6 +60,27 @@ func EndRequestSpan(span trace.Span, pattern string, status int) {
 	}
 }
 
+// StartProduceSpan opens the kafka.produce span of docs/api/metrics.md for one record.
+func StartProduceSpan(ctx context.Context, topic, correlationID string) (context.Context, trace.Span) {
+	return otel.Tracer(tracerName).Start(ctx, "kafka.produce "+topic, trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(attribute.String("bnpb.correlation_id", correlationID)))
+}
+
+// EndSpan marks the span failed when err is set, then ends it.
+func EndSpan(span trace.Span, err error) {
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+	}
+	span.End()
+}
+
+// TraceParent is the W3C traceparent of ctx for a Kafka header, or "" without a trace.
+func TraceParent(ctx context.Context) string {
+	carrier := propagation.MapCarrier{}
+	propagator.Inject(ctx, carrier)
+	return carrier.Get("traceparent")
+}
+
 // TraceID is the hex trace ID of ctx, for log lines.
 func TraceID(ctx context.Context) string {
 	spanContext := trace.SpanContextFromContext(ctx)
