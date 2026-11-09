@@ -37,7 +37,7 @@ type hazardRoutes struct {
 // hazardRequest is a hazard request after the checks shared by list and detail.
 type hazardRequest struct {
 	query  url.Values
-	fields []string
+	reader application.Reader
 	raw    bool
 	path   string
 }
@@ -58,27 +58,32 @@ func (h hazardRoutes) serve(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusBadRequest, map[string]string{"error": code})
 		return
 	}
-	if err := authz.Allowed(claims.Scope, request.fields, request.raw); err != nil {
+	request.reader.Scope = claims.Scope
+	if err := request.authorize(); err != nil {
 		respondError(w, err)
 		return
 	}
 	if _, isList := routeTypes[request.path]; isList {
-		h.list(r.Context(), w, claims.Scope, request)
+		h.list(r.Context(), w, request)
 		return
 	}
-	h.detail(r.Context(), w, claims.Scope, request)
+	h.detail(r.Context(), w, request)
 }
 
-func (h hazardRoutes) list(ctx context.Context, w http.ResponseWriter, scope string, request hazardRequest) {
+func (h hazardRoutes) list(ctx context.Context, w http.ResponseWriter, request hazardRequest) {
 	if code := prepareListQuery(request.query, routeTypes[request.path], h.paging); code != "" {
 		write(w, http.StatusBadRequest, map[string]string{"error": code})
 		return
 	}
-	page, err := h.app.List(ctx, scope, request.query, request.fields, request.raw)
+	read := h.app.ListSummary
+	if request.raw {
+		read = h.app.ListRaw
+	}
+	page, err := read(ctx, request.reader, request.query)
 	respond(w, page, err)
 }
 
-func (h hazardRoutes) detail(ctx context.Context, w http.ResponseWriter, scope string, request hazardRequest) {
+func (h hazardRoutes) detail(ctx context.Context, w http.ResponseWriter, request hazardRequest) {
 	if len(request.query) != 0 {
 		write(w, http.StatusBadRequest, map[string]string{"error": "invalid_query"})
 		return
@@ -88,8 +93,20 @@ func (h hazardRoutes) detail(ctx context.Context, w http.ResponseWriter, scope s
 		write(w, http.StatusNotFound, map[string]string{"error": "not_found"})
 		return
 	}
-	hazard, err := h.app.Get(ctx, scope, id, request.fields, request.raw)
+	read := h.app.GetSummary
+	if request.raw {
+		read = h.app.GetRaw
+	}
+	hazard, err := read(ctx, request.reader, id)
 	respond(w, hazard, err)
+}
+
+// authorize applies the summary or the raw policy, as the path or include asked.
+func (r hazardRequest) authorize() error {
+	if r.raw {
+		return authz.AllowedRaw(r.reader.Scope, r.reader.Fields)
+	}
+	return authz.Allowed(r.reader.Scope, r.reader.Fields)
 }
 
 func respond(w http.ResponseWriter, body any, err error) {
@@ -114,7 +131,7 @@ func parseHazardRequest(r *http.Request) (hazardRequest, string) {
 		}
 		raw = true
 	}
-	request := hazardRequest{query: query, fields: requestedFields(query), raw: raw,
+	request := hazardRequest{query: query, reader: application.Reader{Fields: requestedFields(query)}, raw: raw,
 		path: strings.TrimPrefix(r.URL.Path, "/v1/hazards")}
 	query.Del("fields")
 	query.Del("include")

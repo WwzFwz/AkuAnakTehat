@@ -41,10 +41,42 @@ type Aggregator interface {
 }
 type Service struct{ Upstream Aggregator }
 
-func (s Service) List(ctx context.Context, scope string, query url.Values, fields []string, raw bool) (Page, error) {
-	if err := authz.Allowed(scope, fields, raw); err != nil {
+// Reader is who reads and which hazard fields they asked for; nil Fields means all
+// the fields their scope may see.
+type Reader struct {
+	Scope  string
+	Fields []string
+}
+
+func (s Service) ListSummary(ctx context.Context, reader Reader, query url.Values) (Page, error) {
+	if err := authz.Allowed(reader.Scope, reader.Fields); err != nil {
 		return Page{}, err
 	}
+	return s.list(ctx, reader, query)
+}
+
+func (s Service) ListRaw(ctx context.Context, reader Reader, query url.Values) (Page, error) {
+	if err := authz.AllowedRaw(reader.Scope, reader.Fields); err != nil {
+		return Page{}, err
+	}
+	return s.list(ctx, reader, query)
+}
+
+func (s Service) GetSummary(ctx context.Context, reader Reader, id string) (map[string]any, error) {
+	if err := authz.Allowed(reader.Scope, reader.Fields); err != nil {
+		return nil, err
+	}
+	return s.get(ctx, reader, id)
+}
+
+func (s Service) GetRaw(ctx context.Context, reader Reader, id string) (map[string]any, error) {
+	if err := authz.AllowedRaw(reader.Scope, reader.Fields); err != nil {
+		return nil, err
+	}
+	return s.get(ctx, reader, id)
+}
+
+func (s Service) list(ctx context.Context, reader Reader, query url.Values) (Page, error) {
 	p, err := s.Upstream.List(ctx, query)
 	if err != nil {
 		return Page{}, err
@@ -55,14 +87,13 @@ func (s Service) List(ctx context.Context, scope string, query url.Values, field
 		result.UnavailableUnits = []string{}
 	}
 	for _, h := range p.Data {
-		result.Data = append(result.Data, projection.Project(h, scope, fields))
+		result.Data = append(result.Data, projection.Project(h, reader.Scope, reader.Fields))
 	}
 	return result, nil
 }
-func (s Service) Get(ctx context.Context, scope, id string, fields []string, raw bool) (map[string]any, error) {
-	if err := authz.Allowed(scope, fields, raw); err != nil {
-		return nil, err
-	}
+
+func (s Service) get(ctx context.Context, reader Reader, id string) (map[string]any, error) {
+	scope, fields := reader.Scope, reader.Fields
 	h, err := s.Upstream.Get(ctx, id)
 	if err != nil {
 		return nil, err
