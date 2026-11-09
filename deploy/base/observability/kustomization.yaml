@@ -1,0 +1,11 @@
+# Metrics, traces, and dashboards of docs/api/metrics.md. Everything is pinned to Node A,
+# which the scenarios never shut down, and runs as role=other within Appendix B.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sistem-informasi-kebencanaan-bnpb
+resources:
+  - prometheus/prometheus.yaml
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus/prometheus.yml
