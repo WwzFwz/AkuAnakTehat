@@ -16,6 +16,7 @@ import (
 
 	"example.com/akuanaktehat/pvmbg-mock/internal/config"
 	"example.com/akuanaktehat/pvmbg-mock/internal/domain"
+	"example.com/akuanaktehat/pvmbg-mock/internal/observability"
 	"example.com/akuanaktehat/pvmbg-mock/internal/simulation"
 	"example.com/akuanaktehat/pvmbg-mock/internal/store"
 )
@@ -32,10 +33,17 @@ type fixture struct {
 }
 
 func newFixture(adminKeyRequired bool) fixture {
+	return newLoggedFixture(adminKeyRequired, io.Discard)
+}
+
+func newLoggedFixture(adminKeyRequired bool, logs io.Writer) fixture {
 	cfg := config.Config{TokenHash: hashOf(dataToken), AdminHash: hashOf(adminKey), AdminKeyRequired: adminKeyRequired}
 	data, state := store.New(), simulation.New()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return fixture{handler: New(cfg, data, state, logger), data: data, state: state}
+	handler := New(Dependencies{
+		Config: cfg, Data: data, State: state, Metrics: observability.NewMetrics(),
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)),
+	})
+	return fixture{handler: handler, data: data, state: state}
 }
 
 func hashOf(secret string) string {
@@ -156,7 +164,8 @@ func TestReportsListOnlyReportsSinceTheGivenTime(t *testing.T) {
 	recorder := f.serve(reportsRequest("?since=2026-10-01T00:00:00Z"))
 
 	var reports []domain.VolcanicReport
-	if err := json.Unmarshal(recorder.Body.Bytes(), &reports); err != nil || len(reports) != 1 || reports[0].ReportID != "new" {
+	err := json.Unmarshal(recorder.Body.Bytes(), &reports)
+	if err != nil || len(reports) != 1 || reports[0].ReportID != "new" {
 		t.Fatalf("status %d body %s", recorder.Code, recorder.Body.String())
 	}
 }

@@ -2,20 +2,31 @@ package httpapi
 
 import (
 	"example.com/akuanaktehat/pvmbg-mock/internal/config"
+	"example.com/akuanaktehat/pvmbg-mock/internal/observability"
 	"example.com/akuanaktehat/pvmbg-mock/internal/simulation"
 	"example.com/akuanaktehat/pvmbg-mock/internal/store"
 	"log/slog"
 	"net/http"
 )
 
-func New(cfg config.Config, data *store.Memory, state *simulation.State, logger *slog.Logger) http.Handler {
+type Dependencies struct {
+	Config  config.Config
+	Data    *store.Memory
+	State   *simulation.State
+	Metrics *observability.Metrics
+	Logger  *slog.Logger
+}
+
+func New(deps Dependencies) http.Handler {
+	cfg := deps.Config
 	mux := http.NewServeMux()
-	registerHealthRoutes(mux, state)
+	registerHealthRoutes(mux, deps.State)
+	mux.Handle("GET /metrics", deps.Metrics.Handler())
 	registerDataRoutes(mux, dataDeps{
-		tokenHash: cfg.TokenHash, delayMin: cfg.DelayMin, delayMax: cfg.DelayMax, data: data, state: state,
+		tokenHash: cfg.TokenHash, delayMin: cfg.DelayMin, delayMax: cfg.DelayMax, data: deps.Data, state: deps.State,
 	})
-	registerAdminRoutes(mux, adminDeps{adminHash: cfg.AdminHash, keyRequired: cfg.AdminKeyRequired, state: state})
-	return observe(mux, logger)
+	registerAdminRoutes(mux, adminDeps{adminHash: cfg.AdminHash, keyRequired: cfg.AdminKeyRequired, state: deps.State})
+	return observe(mux, deps.Metrics, deps.Logger)
 }
 
 func registerHealthRoutes(mux *http.ServeMux, state *simulation.State) {

@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"example.com/akuanaktehat/pvmbg-mock/internal/observability"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -45,28 +47,48 @@ func (r *responseRecorder) Write(data []byte) (int, error) {
 	}
 	return r.ResponseWriter.Write(data)
 }
-func observe(next http.Handler, logger *slog.Logger) http.Handler {
+
+// finalStatus is the status the client saw, or 499 when it left before any answer.
+func (r *responseRecorder) finalStatus(ctx context.Context) int {
+	if r.status != 0 {
+		return r.status
+	}
+	if ctx.Err() != nil {
+		return 499
+	}
+	return http.StatusOK
+}
+
+// observe gives every request a correlation ID, a span, a metric, and one log line.
+// The route pattern is read after next runs, because the router sets it on r.
+func observe(next http.Handler, metrics *observability.Metrics, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id := r.Header.Get("X-Correlation-ID")
-		if !correlationPattern.MatchString(id) {
-			var b [16]byte
-			if _, err := rand.Read(b[:]); err != nil {
-				failure(w, 503, "random source unavailable")
-				return
-			}
-			id = hex.EncodeToString(b[:])
+		id, err := correlationID(r)
+		if err != nil {
+			failure(w, 503, "random source unavailable")
+			return
 		}
 		w.Header().Set("X-Correlation-ID", id)
-		start := time.Now()
-		recorder := &responseRecorder{ResponseWriter: w}
+		ctx, span := observability.StartRequestSpan(r, id)
+		defer span.End()
+		r = r.WithContext(ctx)
+		start, recorder := time.Now(), &responseRecorder{ResponseWriter: w}
 		next.ServeHTTP(recorder, r)
-		status := recorder.status
-		if status == 0 {
-			status = 200
-			if r.Context().Err() != nil {
-				status = 499
-			}
-		}
-		logger.Info("http_request", "correlation_id", id, "method", r.Method, "path", r.URL.Path, "status", status, "latency_ms", float64(time.Since(start).Microseconds())/1000)
+		status := recorder.finalStatus(ctx)
+		observability.EndRequestSpan(span, r.Pattern, status)
+		metrics.ObserveRequest(r.Pattern, status, time.Since(start))
+		logger.Info("http_request", "correlation_id", id, "trace_id", observability.TraceID(ctx), "method", r.Method,
+			"path", r.URL.Path, "status", status, "latency_ms", float64(time.Since(start).Microseconds())/1000)
 	})
+}
+
+func correlationID(r *http.Request) (string, error) {
+	if id := r.Header.Get("X-Correlation-ID"); correlationPattern.MatchString(id) {
+		return id, nil
+	}
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
 }
