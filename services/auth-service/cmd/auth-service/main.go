@@ -30,7 +30,8 @@ func main() {
 		os.Exit(1)
 	}
 	client := redis.NewClient(&redis.Options{Addr: c.RedisAddr, Password: c.RedisPassword, DialTimeout: c.RedisTimeout, ReadTimeout: c.RedisTimeout, WriteTimeout: c.RedisTimeout, ContextTimeoutEnabled: true, MaxRetries: -1, PoolSize: 20, PoolTimeout: c.RedisTimeout})
-	client.AddHook(observability.RedisHook{})
+	metrics := observability.NewMetrics()
+	client.AddHook(observability.RedisHook{Metrics: metrics})
 	defer client.Close()
 	store := &redisstore.Store{Client: client, Timeout: c.RedisTimeout}
 	app := &application.Service{Clients: c.Clients, Store: store, Signer: token.Signer{Key: key, Issuer: c.Issuer, Audience: c.Audience, Now: time.Now}, AccessTTL: c.AccessTTL, RefreshTTL: c.RefreshTTL, Now: time.Now}
@@ -40,7 +41,6 @@ func main() {
 		os.Exit(1)
 	}
 	defer shutdownTracing(stopTracing)
-	metrics := observability.NewMetrics()
 	routes := observability.WithMetricsRoute(metrics, httpapi.New(app, c.Rate, c.Burst))
 	handler := observability.Middleware(log, metrics, routes)
 	server := &http.Server{Addr: c.Addr, Handler: handler, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}

@@ -21,25 +21,49 @@ var durationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5
 // Metrics holds the request metrics of docs/api/metrics.md. The service uses no
 // broker, so it has no Kafka metrics.
 type Metrics struct {
-	registry     *prometheus.Registry
-	httpRequests *prometheus.CounterVec
-	httpDuration *prometheus.HistogramVec
+	registry         *prometheus.Registry
+	httpRequests     *prometheus.CounterVec
+	httpDuration     *prometheus.HistogramVec
+	outboundRequests *prometheus.CounterVec
+	outboundDuration *prometheus.HistogramVec
 }
 
 // NewMetrics registers the metrics on a private registry, so tests can create many.
 func NewMetrics() *Metrics {
-	labels := prometheus.Labels{"service": serviceName}
 	m := &Metrics{registry: prometheus.NewRegistry()}
-	m.httpRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "bnpb_http_requests_total", Help: "HTTP requests served.", ConstLabels: labels,
-	}, []string{"route", "method", "code"})
-	m.httpDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
-		Name: "bnpb_http_request_duration_seconds", Help: "HTTP request duration.",
-		Buckets: durationBuckets, ConstLabels: labels,
-	}, []string{"route", "method"})
-	m.registry.MustRegister(m.httpRequests, m.httpDuration,
-		prometheus.NewGoCollector(), prometheus.NewProcessCollector(prometheus.ProcessCollectorOpts{}))
+	m.httpRequests = m.counter("bnpb_http_requests_total", "HTTP requests served.", "route", "method", "code")
+	m.httpDuration = m.histogram("bnpb_http_request_duration_seconds", "HTTP request duration.", "route", "method")
+	m.outboundRequests = m.counter("bnpb_outbound_requests_total", "Calls to dependencies.",
+		"dependency", "operation", "outcome")
+	m.outboundDuration = m.histogram("bnpb_outbound_request_duration_seconds", "Dependency call duration.",
+		"dependency", "operation")
+	m.registry.MustRegister(prometheus.NewGoCollector(), prometheus.NewProcessCollector(prometheus.ProcessCollectorOpts{}))
 	return m
+}
+
+func (m *Metrics) counter(name, help string, labels ...string) *prometheus.CounterVec {
+	vec := prometheus.NewCounterVec(prometheus.CounterOpts{Name: name, Help: help, ConstLabels: serviceLabel()}, labels)
+	m.registry.MustRegister(vec)
+	return vec
+}
+
+func (m *Metrics) histogram(name, help string, labels ...string) *prometheus.HistogramVec {
+	opts := prometheus.HistogramOpts{Name: name, Help: help, Buckets: durationBuckets, ConstLabels: serviceLabel()}
+	vec := prometheus.NewHistogramVec(opts, labels)
+	m.registry.MustRegister(vec)
+	return vec
+}
+
+func serviceLabel() prometheus.Labels { return prometheus.Labels{"service": serviceName} }
+
+// ObserveRedis counts one Redis call. operation is the command name, a small fixed set.
+func (m *Metrics) ObserveRedis(operation string, elapsed time.Duration, err error) {
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	m.outboundRequests.WithLabelValues("redis", operation, outcome).Inc()
+	m.outboundDuration.WithLabelValues("redis", operation).Observe(elapsed.Seconds())
 }
 
 // ObserveRequest counts one request under its route pattern, never its raw path.
