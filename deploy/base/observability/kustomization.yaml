@@ -6,6 +6,7 @@ namespace: sistem-informasi-kebencanaan-bnpb
 resources:
   - prometheus/prometheus.yaml
   - grafana/grafana.yaml
+  - jaeger/jaeger.yaml
 configMapGenerator:
   - name: prometheus-config
     files:

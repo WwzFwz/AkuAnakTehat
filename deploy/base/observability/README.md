@@ -9,6 +9,7 @@ Lampiran B dan PriorityClass `bnpb-best-effort`.
 | --- | --- |
 | [prometheus/](prometheus/) | Prometheus v2.55.1, RBAC baca node dan pod, konfigurasi scrape |
 | [grafana/](grafana/) | Grafana 11.3.1, sumber data Prometheus dan Jaeger, NodePort 30300 |
+| [jaeger/](jaeger/) | Jaeger all-in-one 1.62.0, OTLP di `jaeger-collector:4318`, UI di NodePort 30686 |
 
 ## Prometheus
 
@@ -43,6 +44,22 @@ plugin dan tidak memeriksa pembaruan, karena node bisa saja tanpa internet.
 NetworkPolicy di [grafana/grafana.yaml](grafana/grafana.yaml) membuka port 3000 Grafana dan
 mengizinkan Grafana membaca Prometheus di port 9090.
 
+## Jaeger
+
+Semua layanan mengirim span lewat OTLP HTTP ke `http://jaeger-collector:4318`, alamat yang
+sudah dipakai `OTEL_EXPORTER_OTLP_ENDPOINT` di manifest aplikasi. Port gRPC 4317 juga dibuka
+untuk klien yang memakainya. UI dan API query ada di `jaeger-query:16686`, dibaca Grafana dan
+dibuka di browser lewat `http://<alamat-node>:30686`.
+
+Trace disimpan di memori dengan batas 20.000 trace dan `GOMEMLIMIT=200MiB`, supaya pod tetap
+di bawah 256Mi. Trace hilang bila pod Jaeger mulai ulang. Ini batasan yang disadari: Jaeger
+berada di Node A, yang tidak dimatikan skenario wajib, dan bukti trace diambil saat skenario
+berjalan. Selama load test, rasio sampling diturunkan lewat `OTEL_TRACES_SAMPLER_ARG` sesuai
+`docs/api/metrics.md`.
+
+NetworkPolicy di [jaeger/jaeger.yaml](jaeger/jaeger.yaml) mengizinkan semua pod di namespace
+mengirim ke port 4317 dan 4318, serta membuka port 16686 untuk Grafana dan browser.
+
 ## Verifikasi
 
 ```sh
@@ -51,4 +68,6 @@ kubectl -n sistem-informasi-kebencanaan-bnpb port-forward svc/prometheus 9090
 ```
 
 Lalu buka `http://localhost:9090/targets`: target `pods`, `kubelet`, dan `cadvisor` harus `UP`.
-Di Grafana, menu Connections → Data sources → Prometheus → Test harus berhasil.
+Di Grafana, menu Connections → Data sources → Prometheus → Test harus berhasil. Di Jaeger UI,
+daftar Service harus memuat `aggregator`, `pvmbg-mock`, `bmkg-mock`, dan `auth-service` setelah
+ada polling dan login.
