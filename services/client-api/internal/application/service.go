@@ -37,7 +37,6 @@ type Page struct {
 type Aggregator interface {
 	List(context.Context, url.Values) (Page, error)
 	Get(context.Context, string) (map[string]any, error)
-	Ready(context.Context) error
 }
 type Service struct{ Upstream Aggregator }
 

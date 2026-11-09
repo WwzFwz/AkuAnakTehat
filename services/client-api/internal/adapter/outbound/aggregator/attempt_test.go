@@ -176,7 +176,7 @@ func TestAttemptLogsTimeoutAndClosesBody(t *testing.T) {
 			<-req.Context().Done()
 			return nil, req.Context().Err()
 		})
-		if err := client.Ready(context.Background()); !errors.Is(err, application.ErrUnavailable) {
+		if _, err := client.Get(context.Background(), "test"); !errors.Is(err, application.ErrUnavailable) {
 			t.Fatalf("error=%v", err)
 		}
 		records := readAttemptLogs(t, output.Bytes())

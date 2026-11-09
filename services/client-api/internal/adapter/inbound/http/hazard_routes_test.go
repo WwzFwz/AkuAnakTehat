@@ -18,11 +18,10 @@ import (
 
 // scriptedUpstream records what the router asked for and answers as told.
 type scriptedUpstream struct {
-	query    url.Values
-	id       string
-	page     application.Page
-	err      error
-	readyErr error
+	query url.Values
+	id    string
+	page  application.Page
+	err   error
 }
 
 func (u *scriptedUpstream) List(_ context.Context, query url.Values) (application.Page, error) {
@@ -34,8 +33,6 @@ func (u *scriptedUpstream) Get(_ context.Context, id string) (map[string]any, er
 	u.id = id
 	return map[string]any{"hazard_id": id, "sources": []any{}}, u.err
 }
-
-func (u *scriptedUpstream) Ready(context.Context) error { return u.readyErr }
 
 type hazardFixture struct {
 	handler  http.Handler
@@ -79,14 +76,24 @@ func TestHealthAnswersWithoutToken(t *testing.T) {
 	}
 }
 
-func TestReadyFailsWhenAggregatorIsNotReady(t *testing.T) {
+func TestReadyAnswersWhileTheAggregatorIsDown(t *testing.T) {
 	f := newHazardFixture(t)
-	f.upstream.readyErr = errors.New("aggregator down")
+	f.upstream.err = errors.New("aggregator down")
 
 	recorder := f.getWithoutToken("/ready")
 
-	if recorder.Code != http.StatusServiceUnavailable {
+	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d", recorder.Code)
+	}
+}
+
+func TestReadyDoesNotCallTheAggregator(t *testing.T) {
+	f := newHazardFixture(t)
+
+	f.getWithoutToken("/ready")
+
+	if f.upstream.query != nil || f.upstream.id != "" {
+		t.Fatal("readiness reached the Aggregator")
 	}
 }
 

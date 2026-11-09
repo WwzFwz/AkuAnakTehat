@@ -150,7 +150,6 @@ func (c *Client) Get(ctx context.Context, id string) (map[string]any, error) {
 	}
 	return h, err
 }
-func (c *Client) Ready(ctx context.Context) error { return c.fetch(ctx, "/ready", nil) }
 
 // maxForwardBytes bounds ops answers, which can carry a stored payload of 15 MiB.
 const maxForwardBytes = 16 << 20

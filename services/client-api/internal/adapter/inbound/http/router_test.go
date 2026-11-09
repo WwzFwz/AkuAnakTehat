@@ -27,7 +27,6 @@ func (u *upstream) List(ctx context.Context, _ url.Values) (application.Page, er
 	h, _ := u.Get(ctx, "demo")
 	return application.Page{Data: []map[string]any{h}, Sources: []application.Source{{Source: "BMKG", Status: "HEALTHY"}}}, nil
 }
-func (u *upstream) Ready(context.Context) error { return nil }
 
 func TestHTTPProjectionAndForbiddenRequests(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)

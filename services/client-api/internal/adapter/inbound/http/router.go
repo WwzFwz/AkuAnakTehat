@@ -32,7 +32,7 @@ type Paging struct{ Default, Max int }
 func NewWithExtras(app application.Service, verifier authn.Verifier, limits *middleware.Limits, paging Paging, extras Extras) http.Handler {
 	mux := http.NewServeMux()
 	access := gate{verifier: verifier, limits: limits}
-	registerHealthRoutes(mux, app)
+	registerHealthRoutes(mux)
 	registerHazardRoutes(mux, hazardRoutes{gate: access, app: app, paging: paging})
 	if extras.Reports != nil {
 		registerFieldReportRoutes(mux, fieldReports{gate: access, publisher: extras.Reports})
@@ -43,15 +43,14 @@ func NewWithExtras(app application.Service, verifier authn.Verifier, limits *mid
 	return mux
 }
 
-func registerHealthRoutes(mux *http.ServeMux, app application.Service) {
+// registerHealthRoutes answers readiness without calling the Aggregator: one Aggregator
+// changing version must not take every Client API instance out of the load balancer,
+// and a request that finds the Aggregator down already gets 503 with partial data.
+func registerHealthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
-		if app.Upstream.Ready(r.Context()) != nil {
-			write(w, 503, map[string]string{"status": "unavailable"})
-			return
-		}
 		write(w, 200, map[string]string{"status": "ready"})
 	})
 }

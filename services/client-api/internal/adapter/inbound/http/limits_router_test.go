@@ -99,8 +99,6 @@ func (u *validationUpstream) Get(context.Context, string) (map[string]any, error
 	return map[string]any{"hazard_id": "demo"}, nil
 }
 
-func (u *validationUpstream) Ready(context.Context) error { return nil }
-
 type blockingUpstream struct {
 	started chan struct{}
 	release chan struct{}
@@ -119,8 +117,6 @@ func (u *blockingUpstream) List(ctx context.Context, _ url.Values) (application.
 func (u *blockingUpstream) Get(context.Context, string) (map[string]any, error) {
 	return map[string]any{"hazard_id": "demo"}, nil
 }
-
-func (u *blockingUpstream) Ready(context.Context) error { return nil }
 
 func testToken(t *testing.T, private ed25519.PrivateKey, subject string) string {
 	t.Helper()
