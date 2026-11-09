@@ -42,7 +42,9 @@ func main() {
 	extras := httpapi.Extras{Reports: reports, Ops: upstream}
 	paging := httpapi.Paging{Default: c.PageDefault, Max: c.PageMax}
 	limits := middleware.New(c.Rate, c.Burst, middleware.NewAdmission(c.Concurrent, c.Reserved))
-	handler := httpapi.NewWithExtras(app, verifier, limits, paging, extras)
+	metrics := observability.NewMetrics()
+	metrics.WatchAdmission(limits, middleware.Classes, middleware.RejectReasons)
+	handler := observability.WithMetricsRoute(metrics, httpapi.NewWithExtras(app, verifier, limits, paging, extras))
 	// WriteTimeout covers the longest route, an operator reprocess of up to 1000 messages.
 	server := &http.Server{Addr: c.Addr, Handler: observability.Middleware(log, handler), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

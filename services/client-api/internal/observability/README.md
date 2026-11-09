@@ -27,6 +27,7 @@ Logging terstruktur, correlation ID, serta liveness/readiness milik service.
 | Berkas | Tanggung jawab |
 | --- | --- |
 | [http.go](http.go) | Logger JSON, context correlation ID, dan middleware pencatatan request HTTP. |
+| [metrics.go](metrics.go) | `GET /metrics`, `bnpb_admission_in_flight{class}`, dan `bnpb_admission_rejected_total{class,reason}` dengan `reason` bernilai `rate_limited` atau `overloaded`. Nilainya dibaca dari `middleware.Limits` saat Prometheus scrape, jadi jalur request tidak memperbarui metrik apa pun. |
 
 ## Perilaku dan batas saat ini
 
