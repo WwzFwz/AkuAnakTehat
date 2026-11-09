@@ -30,11 +30,20 @@ func main() {
 		os.Exit(1)
 	}
 	client := redis.NewClient(&redis.Options{Addr: c.RedisAddr, Password: c.RedisPassword, DialTimeout: c.RedisTimeout, ReadTimeout: c.RedisTimeout, WriteTimeout: c.RedisTimeout, ContextTimeoutEnabled: true, MaxRetries: -1, PoolSize: 20, PoolTimeout: c.RedisTimeout})
-	client.AddHook(observability.RedisHook{})
+	metrics := observability.NewMetrics()
+	client.AddHook(observability.RedisHook{Metrics: metrics})
 	defer client.Close()
 	store := &redisstore.Store{Client: client, Timeout: c.RedisTimeout}
 	app := &application.Service{Clients: c.Clients, Store: store, Signer: token.Signer{Key: key, Issuer: c.Issuer, Audience: c.Audience, Now: time.Now}, AccessTTL: c.AccessTTL, RefreshTTL: c.RefreshTTL, Now: time.Now}
-	server := &http.Server{Addr: c.Addr, Handler: observability.Middleware(log, httpapi.New(app, c.Rate, c.Burst)), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	stopTracing, err := observability.StartTracing(context.Background())
+	if err != nil {
+		log.Error("tracing setup failed", "error", err)
+		os.Exit(1)
+	}
+	defer shutdownTracing(stopTracing)
+	routes := observability.WithMetricsRoute(metrics, httpapi.New(app, c.Rate, c.Burst))
+	handler := observability.Middleware(log, metrics, routes)
+	server := &http.Server{Addr: c.Addr, Handler: handler, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	done := make(chan error, 1)
@@ -52,5 +61,13 @@ func main() {
 		if server.Shutdown(shutdown) != nil {
 			_ = server.Close()
 		}
+	}
+}
+
+func shutdownTracing(stop func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := stop(ctx); err != nil {
+		observability.Logger().Warn("tracing shutdown failed", "error", err)
 	}
 }

@@ -26,8 +26,10 @@ Logging terstruktur, correlation ID, serta liveness/readiness milik service.
 
 | Berkas | Tanggung jawab |
 | --- | --- |
-| [http.go](http.go) | Logger JSON, context correlation ID, dan middleware pencatatan request HTTP. |
-| [redis.go](redis.go) | Hook Redis untuk latency perintah dan koneksi tanpa mencatat argumen maupun secret. |
+| [http.go](http.go) | Logger JSON, context correlation ID, dan middleware yang memberi tiap request span, metrik, dan satu baris log ber-`trace_id`. |
+| [metrics.go](metrics.go) | `bnpb_http_requests_total` dan `bnpb_http_request_duration_seconds` sesuai `docs/api/metrics.md`, label pola rute dengan `unmatched` untuk path tak dikenal, dan `GET /metrics` di samping router aplikasi. |
+| [tracing.go](tracing.go) | Ekspor span lewat OTLP HTTP bila `OTEL_EXPORTER_OTLP_ENDPOINT` terisi, dan span server yang melanjutkan `traceparent` pemanggil. |
+| [redis.go](redis.go) | Hook Redis yang mencatat log `outbound_call` dan metrik `bnpb_outbound_*` (`dependency="redis"`) untuk koneksi, perintah, dan pipeline, tanpa argumen maupun secret. `redis.Nil` (kunci tidak ada) tidak dihitung sebagai error. |
 
 ## Perilaku dan batas saat ini
 

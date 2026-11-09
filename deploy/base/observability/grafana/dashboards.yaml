@@ -1,0 +1,11 @@
+# Dashboards come from the JSON files in the repository, so a restart or a new pod shows
+# exactly what was reviewed. Edits in the UI are not saved back.
+apiVersion: 1
+providers:
+  - name: bnpb
+    folder: BNPB
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

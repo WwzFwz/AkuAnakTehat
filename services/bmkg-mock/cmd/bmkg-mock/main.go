@@ -6,6 +6,7 @@ import (
 	"example.com/akuanaktehat/bmkg-mock/internal/config"
 	"example.com/akuanaktehat/bmkg-mock/internal/generator"
 	httpapi "example.com/akuanaktehat/bmkg-mock/internal/http"
+	"example.com/akuanaktehat/bmkg-mock/internal/observability"
 	"example.com/akuanaktehat/bmkg-mock/internal/store"
 	"example.com/akuanaktehat/bmkg-mock/seed"
 	"log/slog"
@@ -35,7 +36,14 @@ func run(logger *slog.Logger) error {
 	if err := seed.Load(data); err != nil {
 		return err
 	}
-	handler := httpapi.New(cfg, data, logger)
+	stopTracing, err := observability.StartTracing(ctx)
+	if err != nil {
+		return err
+	}
+	defer shutdownTracing(stopTracing, logger)
+	handler := httpapi.New(httpapi.Dependencies{
+		Config: cfg, Data: data, Metrics: observability.NewMetrics(), Logger: logger,
+	})
 	go generator.Run(ctx, data, cfg.GenerationInterval, logger)
 	server := &http.Server{Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10, BaseContext: func(net.Listener) context.Context { return ctx }}
 	errs := make(chan error, 1)
@@ -55,5 +63,13 @@ func run(logger *slog.Logger) error {
 			return err
 		}
 		return nil
+	}
+}
+
+func shutdownTracing(stop func(context.Context) error, logger *slog.Logger) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := stop(ctx); err != nil {
+		logger.Warn("tracing_shutdown_failed", "error", err)
 	}
 }
