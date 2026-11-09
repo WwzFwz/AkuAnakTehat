@@ -10,8 +10,10 @@ Lihat README service dan `docs/api/mock-http.md` pada root repository untuk kont
 
 | Berkas | Tanggung jawab |
 | --- | --- |
-| [common.go](common.go) | Helper respons HTTP, correlation ID, logging, dan penanganan request milik mock. |
-| [router.go](router.go) | Mendaftarkan endpoint, memvalidasi request, dan membentuk respons HTTP. |
+| [router.go](router.go) | Merakit rute dan rute health serta readiness. |
+| [data.go](data.go) | `GET /volcanic-reports`: token data, filter since, delay, outage, dan mode breaking. |
+| [admin.go](admin.go) | Rute admin, pemeriksaan `X-Admin-Key`, dan validasi body admin. |
+| [common.go](common.go) | Helper respons HTTP, correlation ID, dan log JSON per request. |
 
 ## Verifikasi
 
