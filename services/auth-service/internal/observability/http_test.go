@@ -17,7 +17,7 @@ func teapot(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusT
 
 func serveThrough(log *slog.Logger, handler http.HandlerFunc, r *http.Request) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
-	Middleware(log, handler).ServeHTTP(recorder, r)
+	Middleware(log, NewMetrics(), handler).ServeHTTP(recorder, r)
 	return recorder
 }
 
