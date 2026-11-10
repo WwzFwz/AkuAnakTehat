@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analitik Bencana BNPB</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Analitik Bencana BNPB</h1>
+    <label>Rentang waktu
+      <select id="range">
+        <option value="24h">24 jam terakhir</option>
+        <option value="7d" selected>7 hari terakhir</option>
+        <option value="30d">30 hari terakhir</option>
+        <option value="365d">1 tahun terakhir</option>
+        <option value="all">Semua waktu</option>
+      </select>
+    </label>
+  </header>
+  <main>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <div id="failure" class="failure" role="alert" hidden></div>
+    <section aria-labelledby="totals-title">
+      <h2 id="totals-title">Jumlah kejadian</h2>
+      <div id="cards" class="cards"></div>
+    </section>
+    <section aria-labelledby="timeline-title">
+      <h2 id="timeline-title">Kejadian per jenis bahaya terhadap waktu</h2>
+      <div id="timeline" class="chart"></div>
+      <div id="legend" class="legend"></div>
+    </section>
+    <div class="columns">
+      <section aria-labelledby="severity-title">
+        <h2 id="severity-title">Per tingkat severity</h2>
+        <div class="table-wrap"><table id="severity"></table></div>
+      </section>
+      <section aria-labelledby="area-title">
+        <h2 id="area-title">Per wilayah</h2>
+        <div class="scroll"><table id="areas"></table></div>
+      </section>
+    </div>
+    <p id="generated" class="generated"></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
