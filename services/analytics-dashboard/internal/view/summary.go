@@ -5,6 +5,7 @@ package view
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"example.com/akuanaktehat/analytics-dashboard/internal/aggregator"
@@ -26,14 +27,19 @@ var hazardLabels = map[string]string{
 
 var severityOrder = map[string]int{"NORMAL": 0, "WASPADA": 1, "SIAGA": 2, "AWAS": 3}
 
+// PageView is what the page draws. When IsPartial is set, every number comes from the
+// reachable storage units only, and Notice says so in words the page shows as is.
 type PageView struct {
-	Bucket      string           `json:"bucket"`
-	GeneratedAt string           `json:"generated_at"`
-	Total       int              `json:"total"`
-	Cards       []Card           `json:"cards"`
-	Timeline    []TimelineSeries `json:"timeline"`
-	BySeverity  []SeverityRow    `json:"by_severity"`
-	ByArea      []AreaRow        `json:"by_area"`
+	Bucket       string           `json:"bucket"`
+	GeneratedAt  string           `json:"generated_at"`
+	Total        int              `json:"total"`
+	Cards        []Card           `json:"cards"`
+	Timeline     []TimelineSeries `json:"timeline"`
+	BySeverity   []SeverityRow    `json:"by_severity"`
+	ByArea       []AreaRow        `json:"by_area"`
+	IsPartial    bool             `json:"partial"`
+	MissingUnits []string         `json:"unavailable_units"`
+	Notice       string           `json:"notice,omitempty"`
 }
 
 // Card is the count of one hazard type. PartOf names the type it is already counted
@@ -71,15 +77,33 @@ type AreaRow struct {
 }
 
 func Build(summary aggregator.Summary) PageView {
+	missing := append([]string{}, summary.UnavailableUnits...)
 	return PageView{
-		Bucket:      summary.Bucket,
-		GeneratedAt: summary.GeneratedAt.UTC().Format(time.RFC3339),
-		Total:       summary.Total,
-		Cards:       cards(summary.Totals),
-		Timeline:    timeline(summary.Series),
-		BySeverity:  severityRows(summary.BySeverity),
-		ByArea:      areaRows(summary.ByArea),
+		Bucket:       summary.Bucket,
+		GeneratedAt:  summary.GeneratedAt.UTC().Format(time.RFC3339),
+		Total:        summary.Total,
+		Cards:        cards(summary.Totals),
+		Timeline:     timeline(summary.Series),
+		BySeverity:   severityRows(summary.BySeverity),
+		ByArea:       areaRows(summary.ByArea),
+		IsPartial:    summary.Partial,
+		MissingUnits: missing,
+		Notice:       notice(summary.Partial, missing),
 	}
+}
+
+// notice explains an incomplete answer. A partial answer without unit names still gets
+// a notice, because the numbers are incomplete either way.
+func notice(partial bool, missing []string) string {
+	if !partial {
+		return ""
+	}
+	units := "sebagian unit penyimpanan"
+	if len(missing) > 0 {
+		units = "unit " + strings.Join(missing, ", ")
+	}
+	return "Angka belum lengkap: " + units + " tidak terjangkau. " +
+		"Semua angka di halaman ini hanya dari unit yang terjangkau, jadi jumlah sebenarnya bisa lebih besar."
 }
 
 func cards(totals map[string]int) []Card {
