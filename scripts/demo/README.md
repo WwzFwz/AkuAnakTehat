@@ -151,6 +151,30 @@ View default diurutkan menurut ID, bukan waktu kedatangan. Dua record yang tampi
 
 Dashboard dan Pemda menyimpan versi terbaru. Notifier memakai marker hazard/version dan mengirim alert sebagai log simulasi. Crash sesudah send tetapi sebelum marker masih dapat menghasilkan duplikasi. Jangan menyebutnya exactly-once. Group lama mengikuti committed offset, sedangkan group baru membaca dari earliest yang masih tersedia pada retensi.
 
+## Dashboard analitik tanpa cluster
+
+Untuk mencoba halaman analitik P1.7 di laptop tanpa cluster maupun Docker, cukup Go dan Python:
+
+```powershell
+py scripts/demo/analytics_local.py
+```
+
+Perintah ini menjalankan Aggregator tiruan di port 18900 dan dashboard di `http://127.0.0.1:8095/`, lalu
+membuka browser. Ctrl+C mematikan keduanya. Aggregator tiruan berisi sekitar 40 hari kejadian acak dengan
+seed tetap, menghormati `from` dan `bucket`, dan angkanya konsisten: total sama dengan jumlah deret, jumlah
+per severity, dan jumlah per wilayah. Ini hanya untuk melihat tampilan, bukan bukti P1.7. Bukti tetap
+diambil di cluster dengan angka yang dicocokkan ke Audit API.
+
+| Skenario | Cara memakai | Yang terlihat |
+| --- | --- | --- |
+| `partial` (bawaan) | `--scenario partial` | Banner "Angka belum lengkap" dengan `shard-2`, angka lebih kecil |
+| `complete` | `--scenario complete` | Tanpa banner |
+| `down` | `--scenario down` | Kotak merah "Aggregator tidak terjangkau" |
+
+Skenario bisa diganti tanpa restart dengan membuka `http://127.0.0.1:18900/scenario/<nama>`. Halaman
+memuat ulang setiap 30 detik, atau langsung saat rentang waktu diganti. Opsi lain: `--port`,
+`--aggregator-port`, dan `--no-browser`.
+
 ## Trace dan bukti
 
 Helper `read` menampilkan `correlation_id` pada output tanpa token. Salin nilainya ke helper trace berikut.
