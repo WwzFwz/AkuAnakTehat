@@ -29,6 +29,13 @@ Prometheus dibaca lewat Service `prometheus:9090`. NetworkPolicy
 `prometheus-scrapes-everything` di `deploy/base/platform/` mengizinkan pod berlabel
 `app.kubernetes.io/name: prometheus` membaca `/metrics` semua pod.
 
+## Alert
+
+Aturan alert ada di [prometheus/alerts.yaml](prometheus/alerts.yaml) dan dievaluasi Prometheus tanpa
+Alertmanager. Alert yang menyala tampil di panel "Alert yang menyala" pada dashboard Game Day dan di
+`/alerts` Prometheus. Label `priority` bernilai P1 (tangani sekarang), P2 (dalam beberapa menit), atau P3
+(setelah latihan), dan anotasi `runbook` menunjuk playbook di `docs/runbook/`.
+
 ## Grafana
 
 Dibuka di `http://<alamat-node>:30300`. Pengunjung langsung masuk sebagai Viewer tanpa login,
@@ -50,6 +57,7 @@ BNPB di Grafana. Perubahan lewat UI tidak disimpan, jadi ubah file JSON-nya lalu
 | Dashboard | Isi |
 | --- | --- |
 | [Layanan BNPB](grafana/dashboards/services.json) (`bnpb-services`) | Per layanan: throughput, error rate 5xx, latensi p95, penolakan 429, kode status, dan target scrape yang hidup. Per rute: throughput dan p95. Dependensi keluar: p95 dan kegagalan per dependensi, serta Kafka. Sumber daya: memori dan CPU per pod dan per node. Pilihan `Layanan` di atas menyaring semua panel |
+| [Game Day BNPB](grafana/dashboards/game-day.json) (`bnpb-game-day`) | Satu layar untuk menjelaskan kegagalan saat game day: SLO peringatan kritis (tiba dalam 5 detik, sisa error budget, belum dikonfirmasi), salinan sehat per shard, leader per sumber, siklus fenced, lag ingest, pesan gagal, outbox, breaker dan umur data Sensor Pantai, ketertinggalan feed, tunda fire-processor, penolakan admission, dan alert yang menyala |
 
 Error rate hanya menghitung 5xx. Penolakan terkontrol 429 ditampilkan di panel sendiri, karena
 spesifikasi memisahkan keduanya pada P2.6 dan P5.5.
