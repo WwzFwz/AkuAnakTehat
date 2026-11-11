@@ -32,7 +32,7 @@ func (s *aggregatorStub) start(t *testing.T) *Client {
 		_, _ = w.Write([]byte(s.body))
 	}))
 	t.Cleanup(server.Close)
-	return New(server.URL+"/", "analytics-key", time.Second)
+	return New(server.URL+"/", "analytics-key", &http.Client{Timeout: time.Second})
 }
 
 func at(stamp string) *time.Time {
@@ -136,7 +136,7 @@ func TestAnswerWithoutTotalsIsUnavailable(t *testing.T) {
 }
 
 func TestDownAggregatorIsUnavailable(t *testing.T) {
-	client := New("http://127.0.0.1:1", "key", time.Second)
+	client := New("http://127.0.0.1:1", "key", &http.Client{Timeout: time.Second})
 
 	_, err := client.Summary(context.Background(), Period{})
 

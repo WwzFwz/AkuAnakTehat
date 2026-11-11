@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"example.com/akuanaktehat/analytics-dashboard/internal/aggregator"
+	"example.com/akuanaktehat/analytics-dashboard/internal/observability"
 	"example.com/akuanaktehat/analytics-dashboard/internal/view"
 	"example.com/akuanaktehat/analytics-dashboard/web"
 )
@@ -62,7 +63,7 @@ func (h handler) summary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.logger.Warn("summary_unavailable", "error", err)
+		h.logger.Warn("summary_unavailable", "error", err, "correlation_id", observability.ID(r.Context()))
 		writeError(w, http.StatusServiceUnavailable, "dependency_unavailable")
 		return
 	}

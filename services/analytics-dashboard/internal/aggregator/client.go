@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 )
 
 const summaryPath = "/internal/analytics/summary"
@@ -27,8 +26,9 @@ type Client struct {
 	http         *http.Client
 }
 
-func New(baseURL, key string, timeout time.Duration) *Client {
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), key: key, http: &http.Client{Timeout: timeout}}
+// New uses client as given, so the caller sets its timeout and an instrumented transport.
+func New(baseURL, key string, client *http.Client) *Client {
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), key: key, http: client}
 }
 
 // Summary asks the Aggregator once. It never caches, so the numbers always match a
