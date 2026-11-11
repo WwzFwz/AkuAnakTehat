@@ -29,6 +29,13 @@ Prometheus dibaca lewat Service `prometheus:9090`. NetworkPolicy
 `prometheus-scrapes-everything` di `deploy/base/platform/` mengizinkan pod berlabel
 `app.kubernetes.io/name: prometheus` membaca `/metrics` semua pod.
 
+## Alert
+
+Aturan alert ada di [prometheus/alerts.yaml](prometheus/alerts.yaml) dan dievaluasi Prometheus tanpa
+Alertmanager. Alert yang menyala tampil di panel "Alert yang menyala" pada dashboard Game Day dan di
+`/alerts` Prometheus. Label `priority` bernilai P1 (tangani sekarang), P2 (dalam beberapa menit), atau P3
+(setelah latihan), dan anotasi `runbook` menunjuk playbook di `docs/runbook/`.
+
 ## Grafana
 
 Dibuka di `http://<alamat-node>:30300`. Pengunjung langsung masuk sebagai Viewer tanpa login,
