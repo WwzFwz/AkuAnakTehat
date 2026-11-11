@@ -52,3 +52,88 @@ groups:
           summary: No Tim Lapangan CLI is connected to the alert stream.
           description: Critical alerts would wait in Notifier until a device connects.
           runbook: docs/runbook/NoAlertListener.md
+
+  # Storage, leadership, failed messages, and sources: the failures the Tester Agent
+  # scenarios cause on purpose. Copies are reported by every Aggregator, so the highest
+  # report counts; leaders are summed, since exactly one instance should hold each source.
+  - name: storage-and-ingest
+    rules:
+      - alert: ShardUnavailable
+        expr: max by (shard) (bnpb_shard_healthy_copies) == 0
+        for: 1m
+        labels:
+          priority: P1
+        annotations:
+          summary: "{{ $labels.shard }} has no reachable copy."
+          description: Reads answer partial and writes to this shard wait in Kafka until a copy is back.
+          runbook: docs/runbook/ShardUnavailable.md
+
+      - alert: ShardSingleCopy
+        expr: max by (shard) (bnpb_shard_healthy_copies) == 1
+        for: 2m
+        labels:
+          priority: P2
+        annotations:
+          summary: "{{ $labels.shard }} runs on one copy."
+          description: Losing one more node would make this shard unavailable (P1.6).
+          runbook: docs/runbook/ShardSingleCopy.md
+
+      - alert: PollLeaderMissing
+        expr: sum by (source) (bnpb_poll_leader) == 0
+        for: 1m
+        labels:
+          priority: P1
+        annotations:
+          summary: "No Aggregator instance polls {{ $labels.source }}."
+          description: New data from this source is not fetched; P2.3 expects a new leader within 60 seconds.
+          runbook: docs/runbook/PollLeaderMissing.md
+
+      - alert: PollLeaderDuplicated
+        expr: sum by (source) (bnpb_poll_leader) > 1
+        for: 1m
+        labels:
+          priority: P2
+        annotations:
+          summary: "{{ $value }} Aggregator instances believe they lead {{ $labels.source }}."
+          description: Fencing keeps the stale leader from storing anything, but its belief should clear quickly.
+          runbook: docs/runbook/PollLeaderDuplicated.md
+
+      - alert: UnprocessedMessagesParked
+        expr: sum by (source) (bnpb_unprocessed_messages{status="parked"}) > 0
+        for: 5m
+        labels:
+          priority: P3
+        annotations:
+          summary: "{{ $value }} message(s) from {{ $labels.source }} are parked."
+          description: They wait for a change to the system and are reprocessed through the ops route.
+          runbook: docs/runbook/UnprocessedMessagesParked.md
+
+      - alert: UnprocessedMessagesRetrying
+        expr: sum by (source) (bnpb_unprocessed_messages{status="retrying"}) > 0
+        for: 10m
+        labels:
+          priority: P2
+        annotations:
+          summary: "{{ $value }} message(s) from {{ $labels.source }} have been retrying for 10 minutes."
+          description: A dependency stays down or the retries keep failing.
+          runbook: docs/runbook/UnprocessedMessagesRetrying.md
+
+      - alert: SensorBreakerOpen
+        expr: max(bnpb_sensor_breaker_state) == 2
+        for: 2m
+        labels:
+          priority: P2
+        annotations:
+          summary: The Sensor Pantai circuit breaker has been open for 2 minutes.
+          description: Coastal data is stale; clients get the last data or an unavailable status.
+          runbook: docs/runbook/SensorBreakerOpen.md
+
+      - alert: ScrapeTargetDown
+        expr: up{job="pods"} == 0
+        for: 2m
+        labels:
+          priority: P3
+        annotations:
+          summary: "Prometheus cannot read /metrics of {{ $labels.pod }}."
+          description: The pod is down or not ready, so its panels show gaps.
+          runbook: docs/runbook/ScrapeTargetDown.md
