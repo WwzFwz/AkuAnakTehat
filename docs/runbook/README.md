@@ -21,6 +21,9 @@ day selesai.
 Saat latihan, satu orang menjadi incident commander yang membaca dashboard dan memutuskan, satu
 lagi menjadi operasional yang menjalankan perintah dan mencatat. Peran bergantian di setiap latihan.
 
+Setelah alert P1 atau P2, atau setelah game day, tulis post-mortem dari
+[post-mortem-template.md](post-mortem-template.md).
+
 ## Perintah yang sering dipakai
 
 ```sh
