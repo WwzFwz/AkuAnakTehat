@@ -56,7 +56,7 @@ func newM2Fixture(t *testing.T) m2Fixture {
 	}
 	fixture := m2Fixture{publisher: &recordingPublisher{}, ops: &recordingOps{}}
 	verifier := authn.Verifier{Key: public, Issuer: "bnpb-auth", Audience: "bnpb-api", Leeway: time.Minute}
-	fixture.handler = NewWithExtras(application.Service{Upstream: &upstream{}}, verifier, middleware.New(100, 100, 10),
+	fixture.handler = NewWithExtras(application.Service{Upstream: &upstream{}}, verifier, middleware.New(100, 100, middleware.NewAdmission(10, 0)),
 		Paging{Default: 100, Max: 500}, Extras{Reports: fixture.publisher, Ops: fixture.ops})
 	fixture.sign = func(subject, scope string) string {
 		claims := authn.Claims{Scope: scope, RegisteredClaims: jwt.RegisteredClaims{Issuer: "bnpb-auth", Subject: subject, ID: subject,

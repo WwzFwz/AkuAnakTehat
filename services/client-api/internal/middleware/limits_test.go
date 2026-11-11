@@ -3,7 +3,7 @@ package middleware
 import "testing"
 
 func TestLimitsDistinguishConcurrencyAndRateRejection(t *testing.T) {
-	limits := New(100, 100, 1)
+	limits := New(100, 100, NewAdmission(1, 0))
 	release, reason := limits.Enter("client")
 	if reason != Allowed || release == nil {
 		t.Fatalf("first request rejected: release=%v reason=%d", release != nil, reason)
@@ -13,7 +13,7 @@ func TestLimitsDistinguishConcurrencyAndRateRejection(t *testing.T) {
 	}
 	release()
 
-	rateLimited := New(1, 1, 2)
+	rateLimited := New(1, 1, NewAdmission(2, 0))
 	first, reason := rateLimited.Enter("client")
 	if reason != Allowed || first == nil {
 		t.Fatalf("rate test first request rejected: reason=%d", reason)

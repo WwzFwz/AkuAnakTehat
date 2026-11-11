@@ -13,7 +13,7 @@ type Config struct {
 	Addr, PublicKey, Issuer, Audience, AggregatorURL, InternalKey string
 	KafkaBrokers                                                  []string
 	Timeout, Leeway                                               time.Duration
-	Rate, Burst, Concurrent, PageDefault, PageMax                 int
+	Rate, Burst, Concurrent, Reserved, PageDefault, PageMax       int
 }
 
 func env(k, d string) string {
@@ -53,6 +53,9 @@ func Load() (Config, error) {
 	}
 	if c.Concurrent, e = integer("MAX_CONCURRENT", "100"); e != nil {
 		return c, e
+	}
+	if c.Reserved, e = integer("ADMISSION_RESERVED", "20"); e != nil || c.Reserved >= c.Concurrent {
+		return c, errors.New("ADMISSION_RESERVED must be at least 1 and below MAX_CONCURRENT")
 	}
 	if c.PageDefault, e = integer("PAGE_DEFAULT", "100"); e != nil {
 		return c, e

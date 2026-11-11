@@ -26,7 +26,10 @@ Logging terstruktur, correlation ID, serta liveness/readiness milik service.
 
 | Berkas | Tanggung jawab |
 | --- | --- |
-| [http.go](http.go) | Logger JSON, context correlation ID, dan middleware pencatatan request HTTP. |
+| [http.go](http.go) | Logger JSON, context correlation ID, dan middleware yang memberi tiap request span, metrik HTTP, dan satu baris log ber-`trace_id`. |
+| [metrics.go](metrics.go) | `GET /metrics`, `bnpb_http_*` per pola rute (`unmatched` untuk path tak dikenal), `bnpb_outbound_*`, `bnpb_admission_in_flight{class}`, dan `bnpb_admission_rejected_total{class,reason}` dengan `reason` bernilai `rate_limited` atau `overloaded`. Metrik admission dibaca dari `middleware.Limits` saat Prometheus scrape, jadi jalur request tidak memperbaruinya. |
+| [tracing.go](tracing.go) | Ekspor span lewat OTLP HTTP bila `OTEL_EXPORTER_OTLP_ENDPOINT` terisi, dan span server yang melanjutkan `traceparent` pemanggil. |
+| [transport.go](transport.go) | `http.RoundTripper` untuk klien Aggregator: span `GET aggregator`, header `traceparent` agar Aggregator bergabung ke trace yang sama, dan `bnpb_outbound_*` dengan `operation` `hazards`, `unprocessed`, atau `other`. Satu percobaan dihitung satu panggilan; retry tetap diatur adapter. 5xx dan kegagalan transport dihitung `error`, 4xx tidak. |
 
 ## Perilaku dan batas saat ini
 

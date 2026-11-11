@@ -76,7 +76,7 @@ func TestRetryLogsEachAttempt(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"hazard_id":"test-hazard"}`)), Header: make(http.Header)}, nil
 	})
 	// Use the actual inbound middleware to attach the correlation ID to context.
-	handler := observability.Middleware(slog.New(slog.NewJSONHandler(io.Discard, nil)), http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	handler := observability.Middleware(slog.New(slog.NewJSONHandler(io.Discard, nil)), observability.NewMetrics(), http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		hazard, err := client.Get(req.Context(), "test-hazard?private-query-value")
 		if err != nil || hazard["hazard_id"] != "test-hazard" {
 			t.Fatalf("retry did not recover: hazard=%v err=%v", hazard, err)
@@ -176,7 +176,7 @@ func TestAttemptLogsTimeoutAndClosesBody(t *testing.T) {
 			<-req.Context().Done()
 			return nil, req.Context().Err()
 		})
-		if err := client.Ready(context.Background()); !errors.Is(err, application.ErrUnavailable) {
+		if _, err := client.Get(context.Background(), "test"); !errors.Is(err, application.ErrUnavailable) {
 			t.Fatalf("error=%v", err)
 		}
 		records := readAttemptLogs(t, output.Bytes())

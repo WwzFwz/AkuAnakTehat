@@ -25,8 +25,22 @@ Proteksi trafik inti dan batas resource jalur baca.
 
 | Berkas | Tanggung jawab |
 | --- | --- |
-| [limits.go](limits.go) | Token bucket per identitas terverifikasi, semaphore global, dan pembatasan state limiter. |
+| [limits.go](limits.go) | Token bucket per identitas terverifikasi, slot dari `Admission`, dan pembatasan state limiter. |
+| [admission.go](admission.go) | Kelas prioritas dari `sub` token (`field-team`, `bnpb-ops`, `media`) dan slot cadangan per instance. |
 | [limits_test.go](limits_test.go) | Pengujian `TestLimitsDistinguishConcurrencyAndRateRejection`. |
+| [admission_test.go](admission_test.go) | Pemetaan kelas, slot cadangan, dan pelepasan slot. |
+
+## Kelas prioritas
+
+Setiap instance melayani paling banyak `MAX_CONCURRENT` request sekaligus (bawaan 100).
+`ADMISSION_RESERVED` slot (bawaan 20) hanya boleh dipakai Tim Lapangan dan BNPB Ops: Media
+diterima selama lebih dari 20 slot masih kosong. Saat beban naik, Media ditolak lebih dulu
+dengan 429 `upstream_overloaded` dan `Retry-After: 1`, sedangkan Tim Lapangan dan BNPB Ops tetap
+dilayani sampai slot terakhir (P5.5). Subjek token yang tidak dikenal masuk kelas Media.
+
+Slot dihitung per instance, karena Client API berjalan 2 sampai 5 instance mengikuti HPA, jadi
+kapasitas total ikut bertambah saat instance bertambah. Batas laju tetap per subjek token,
+sehingga semua pengguna Media berbagi satu bucket `RATE_LIMIT_RPS`.
 
 ## Perilaku dan batas saat ini
 

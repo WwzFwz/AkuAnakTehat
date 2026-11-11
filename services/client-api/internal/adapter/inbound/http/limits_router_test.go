@@ -33,7 +33,7 @@ func TestListValidationErrorCodes(t *testing.T) {
 				t.Fatal(err)
 			}
 			upstream := &validationUpstream{}
-			handler := New(application.Service{Upstream: upstream}, authn.Verifier{Key: pub, Issuer: "test", Audience: "test"}, middleware.New(100, 100, 10), 100, 500)
+			handler := New(application.Service{Upstream: upstream}, authn.Verifier{Key: pub, Issuer: "test", Audience: "test"}, middleware.New(100, 100, middleware.NewAdmission(10, 0)), 100, 500)
 			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
 			req.Header.Set("Authorization", "Bearer "+testToken(t, priv, "media"))
 			recorder := httptest.NewRecorder()
@@ -57,7 +57,7 @@ func TestRouterDistinguishesConcurrencyRejection(t *testing.T) {
 		t.Fatal(err)
 	}
 	upstream := &blockingUpstream{started: make(chan struct{}), release: make(chan struct{})}
-	handler := New(application.Service{Upstream: upstream}, authn.Verifier{Key: pub, Issuer: "test", Audience: "test"}, middleware.New(100, 100, 1), 100, 500)
+	handler := New(application.Service{Upstream: upstream}, authn.Verifier{Key: pub, Issuer: "test", Audience: "test"}, middleware.New(100, 100, middleware.NewAdmission(1, 0)), 100, 500)
 
 	firstDone := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
@@ -99,8 +99,6 @@ func (u *validationUpstream) Get(context.Context, string) (map[string]any, error
 	return map[string]any{"hazard_id": "demo"}, nil
 }
 
-func (u *validationUpstream) Ready(context.Context) error { return nil }
-
 type blockingUpstream struct {
 	started chan struct{}
 	release chan struct{}
@@ -119,8 +117,6 @@ func (u *blockingUpstream) List(ctx context.Context, _ url.Values) (application.
 func (u *blockingUpstream) Get(context.Context, string) (map[string]any, error) {
 	return map[string]any{"hazard_id": "demo"}, nil
 }
-
-func (u *blockingUpstream) Ready(context.Context) error { return nil }
 
 func testToken(t *testing.T, private ed25519.PrivateKey, subject string) string {
 	t.Helper()
