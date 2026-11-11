@@ -20,3 +20,4 @@ configMapGenerator:
   - name: grafana-dashboards
     files:
       - grafana/dashboards/services.json
+      - grafana/dashboards/game-day.json
