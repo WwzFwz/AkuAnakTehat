@@ -1,5 +1,6 @@
 """Run a sustained PVMBG outage with native k6 and sampled recovery evidence."""
 import argparse
+import contextlib
 from datetime import datetime, timezone
 import importlib.util
 import json
@@ -12,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("demo", ROOT / "scripts/demo/demo.py")
 demo = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(demo)
+spec = importlib.util.spec_from_file_location("token_broker", ROOT / "scripts/loadtest/token_broker.py")
+token_broker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(token_broker)
 
 
 def timestamp():
@@ -60,15 +64,16 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     env = os.environ.copy()
     env.update(demo.local_env())
-    env.update(API_URL="http://127.0.0.1:8080", AUTH_URL="http://127.0.0.1:8090",
-               PVMBG_URL="http://127.0.0.1:8082", CLIENTS_FILE=str(ROOT / "env/demo-clients.json"),
+    env.update(API_URL="http://127.0.0.1:8080", PVMBG_URL="http://127.0.0.1:8082",
                OUTAGE_SECONDS=str(args.seconds), RECOVERY_SECONDS=str(args.recovery_seconds),
                OUTAGE_VUS="5", RECOVERY_VUS="5", SLEEP="0.2")
     session = demo.Session("field-team")
     before = containers()
     process = None
     rows = []
+    tokens = contextlib.ExitStack()
     try:
+        tokens.enter_context(token_broker.running("http://127.0.0.1:8090", ROOT / "env/demo-clients.json"))
         demo.admin("outage", {"enabled": False})
         warmup_deadline = time.monotonic() + 90
         while True:
@@ -126,6 +131,7 @@ def main():
         if process is not None and process.poll() is None:
             process.terminate()
             process.wait(timeout=20)
+        tokens.close()
         demo.admin("outage", {"enabled": False})
 
 
