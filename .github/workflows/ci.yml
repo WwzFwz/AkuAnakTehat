@@ -30,8 +30,8 @@ jobs:
           kubectl kustomize deploy/overlays/demo | python3 scripts/deploy/check-manifests.py
       - name: Test safe demo output and redirect handling
         run: python3 -m unittest discover -s scripts/demo -p test_demo.py -v
-      - name: Test the load test runners
-        run: python3 -m unittest $(ls scripts/loadtest/test_*.py | sed 's#/#.#g; s#\.py$##')
+      - name: Test the load test runners and game day scripts
+        run: python3 -m unittest $(ls scripts/loadtest/test_*.py scripts/gameday/test_*.py | sed 's#/#.#g; s#\.py$##')
       - name: Check Compose configuration
         run: |
           echo "LOCAL_UID=$(id -u)" >> "$GITHUB_ENV"
