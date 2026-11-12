@@ -14,6 +14,7 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 | `sustained.js` | P2.6: VU dinaikkan selama `RAMP` (bawaan 60 s) sampai `VUS` (bawaan 10.000), lalu ditahan selama `DURATION` (bawaan 120 s). Token dari broker. |
 | `outage.js` | Aktifkan outage PVMBG, verifikasi seismic tetap tersedia dengan BMKG sehat, ukur volcanic stale/unavailable, lalu verifikasi pemulihan. |
 | `auth.js` | Mengambil token dari `token_broker.py`, meminta token baru sekali setelah 401, dan metrik error. |
+| `scale_during_load.py` | P2.6: menjalankan `sustained.js` sambil mengubah Aggregator 3, 5, lalu 2 selama masa tahan, lalu memulihkan jumlah replika awal. |
 | `token_broker.py` | Memegang satu token per klien untuk semua VU, login sekali, dan refresh di separuh umur token. Secret klien hanya ada di sini. |
 | `run.py` | Runner k6 native ke cluster: PVMBG 3 s lewat kubectl, broker token, hasil JSON dan teks, serta jumlah koneksi dari mesin k6. |
 
@@ -106,6 +107,26 @@ py scripts/loadtest/run.py --output docs/evidence/loadtest-smoke --skip-connecti
 
 `--skip-connection-check` hanya untuk uji asap. Jangan dipakai untuk bukti P2, karena
 syarat 50 koneksi tidak diukur. Hapus override sementara sebelum run normal.
+
+### Skala Aggregator selama beban (P2.6)
+
+```powershell
+$env:API_URL = 'http://192.168.56.11:30080'
+py scripts/loadtest/scale_during_load.py --output docs/evidence/m2-<tanggal>/scale
+```
+
+Setelah masa naik `RAMP` selesai, skrip mengubah `deployment/aggregator` menjadi 3, 5, lalu
+2 replika, satu langkah setiap 40 s, sehingga ketiga langkah jatuh di dalam masa tahan 120 s.
+Ubah dengan `--steps` dan `--pause`. Rencana yang langkah terakhirnya mulai setelah masa
+tahan berakhir ditolak sebelum cluster diubah. Jumlah replika dari sebelum run dipulihkan di
+akhir, juga bila run gagal.
+
+`scale-steps.json` mencatat setiap langkah: jumlah replika, detik mulai, detik sampai semua
+replika siap (`null` bila tidak siap sebelum langkah berikutnya), dan pod beserta node-nya.
+Hasil k6 ada di `sustained.json` dan `sustained.txt`, dan threshold `system_error_rate<1%`
+menggagalkan run bila galat di luar penolakan terkontrol mencapai 1%. Kriteria 2, yaitu
+tidak ada HazardEvent ganda dan sumber tidak menerima permintaan berlipat, diperiksa
+terpisah lewat Audit API dan log mock.
 
 ### k6 tanpa runner
 

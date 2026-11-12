@@ -215,10 +215,16 @@ def running(auth_url, clients_file, port=DEFAULT_PORT):
     try:
         yield broker
     finally:
+        # Closing inside the loop lets the pending accept finish before the loop stops.
+        asyncio.run_coroutine_threadsafe(close(server), loop).result()
         loop.call_soon_threadsafe(loop.stop)
         thread.join()
-        server.close()
         loop.close()
+
+
+async def close(server):
+    server.close()
+    await asyncio.sleep(0)
 
 
 def main():
