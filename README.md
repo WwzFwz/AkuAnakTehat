@@ -229,7 +229,16 @@ Skrip pemasangan dan deploy membaca variabel berikut.
 
 ### Konfigurasi load test
 
-*Belum tersedia.* Bagian ini akan memuat skenario 10.000 VU, perubahan instance 3 ke 5 ke 2, dan perbandingan throughput 1 dan 3 instance.
+k6 berjalan native di laptop kedua, di luar pod aplikasi, dengan runner Python di `scripts/loadtest`. Token login dibagi antar VU oleh broker token, supaya 10.000 VU tidak menabrak batas login Auth Service. Rincian dan opsi lengkapnya ada di [panduan load test](scripts/loadtest/README.md).
+
+| Skenario | Perintah | Konfigurasi |
+| --- | --- | --- |
+| Beban sustained (P2.6) | `py scripts/loadtest/run.py --output docs/evidence/m2-<tanggal>/load` | 10.000 VU, naik 60 detik lalu tahan 120 detik, jeda 1 detik per iterasi, gagal bila galat di luar 429 terkontrol mencapai 1% |
+| Skala Aggregator selama beban (P2.6) | `py scripts/loadtest/scale_during_load.py --output docs/evidence/m2-<tanggal>/scale` | Aggregator diubah ke 3, 5, lalu 2 replika, satu langkah setiap 40 detik di dalam masa tahan |
+| Throughput 1 dan 3 Aggregator (P2.7) | `py scripts/loadtest/throughput_ratio.py --output docs/evidence/m2-<tanggal>/throughput` | 150 VU selama 60 detik per jumlah replika, dengan batas laju Client API dinaikkan sementara supaya yang terukur adalah Aggregator |
+| Ganti versi saat beban (P2.8) | `py scripts/loadtest/rolling_update.py --output docs/evidence/m2-<tanggal>/rolling --image <image-baru>` | Ganti image Aggregator lalu `rollout undo`, lulus hanya bila tidak ada satu pun permintaan gagal |
+
+Semua perintah membutuhkan `API_URL=http://<alamat-node>:30080` dan `kubectl` yang mengarah ke cluster. k6 dengan 10.000 VU memakai sekitar 3,3 sampai 4,1 GB memori.
 
 ## Demo dan pengujian
 
@@ -265,9 +274,9 @@ FIELD=$(token field-team '<secret field-team>')
 | 3. Leader hilang | `kubectl -n $NS delete pod <pod-leader>` | Instance lain menjadi leader tanpa data ganda |
 | 4. Jam satu node bergeser | Di node: `sudo timedatectl set-ntp false && sudo date -s "+45 seconds"`, lalu `sudo date -s "-75 seconds"`, dan pulihkan dengan `sudo timedatectl set-ntp true` | Tidak pernah ada dua instance yang berhasil menyimpan siklus polling yang sama. Leader lama ditolak broker (`poll_fenced` di log dan `bnpb_poll_fenced_total`) |
 | 5. Node leader dibekukan | Di host node itu: `VBoxManage controlvm bnpb-node-b pause`, tunggu lebih dari `LEADER_SESSION_TIMEOUT`, lalu `VBoxManage controlvm bnpb-node-b resume` | Leader baru terpilih, dan leader lama yang bangun tidak bisa menulis |
-| 6. Beban 10.000 VU sambil mengubah jumlah instance | Skenario k6 di `scripts/loadtest`, sambil menjalankan `kubectl -n $NS scale deployment/aggregator --replicas=5` lalu `--replicas=2` | Error rate di luar penolakan terkontrol di bawah 1% |
-| 7. Throughput 3 instance dibanding 1 instance | Skenario k6 yang sama dengan `--replicas=1` dan `--replicas=3` | Kelipatan throughput |
-| 8. Ganti versi saat beban berjalan | `kubectl -n $NS set image deployment/aggregator aggregator=ghcr.io/wwzfwz/akuanaktehat-aggregator:<versi-baru>`, lalu `kubectl -n $NS rollout undo deployment/aggregator` | Tidak ada permintaan gagal. Hasil uji dua node ada di [bukti 7 November](docs/evidence/m2-2026-11-07/README.md) |
+| 6. Beban 10.000 VU sambil mengubah jumlah instance | `py scripts/loadtest/scale_during_load.py --output docs/evidence/m2-<tanggal>/scale` | Error rate di luar penolakan terkontrol di bawah 1% |
+| 7. Throughput 3 instance dibanding 1 instance | `py scripts/loadtest/throughput_ratio.py --output docs/evidence/m2-<tanggal>/throughput` | Kelipatan throughput 3 instance terhadap 1 instance, dengan target minimal 2 kali |
+| 8. Ganti versi saat beban berjalan | `py scripts/loadtest/rolling_update.py --output docs/evidence/m2-<tanggal>/rolling --image <image-baru>` | Tidak ada permintaan gagal selama ganti versi dan `rollout undo`. Hasil uji tanpa beban ada di [bukti 7 November](docs/evidence/m2-2026-11-07/README.md) |
 
 ### P3, pesan gagal dan laporan lapangan
 
