@@ -9,25 +9,25 @@ left to right direction
 
 frame "Laptop 1  ASUS ROG Flow X16\nRyzen 9 6900HS, 16 thread, RAM 16 GB" as host1 {
   node "node-a  VM 4 vCPU 5 GiB\ncontrol plane dan worker" as na {
-    rectangle "Tetap di node-a\nRedis, auth-service, notifier\nbmkg-mock, pvmbg-mock" as afixed
+    rectangle "Tetap di node-a\nRedis, auth-service, notifier\nbmkg-mock, pvmbg-mock\nanalytics-dashboard\nPrometheus, Grafana, Jaeger" as afixed
     database "shard-1\nsalinan" as a1
     database "shard-3\nsalinan" as a3
     rectangle "kafka-0\naggregator\ntraefik" as aspread
   }
+  rectangle "k6\ndi luar cluster" as k6
+}
+
+frame "Laptop 2  ASUS TUF A14\nRyzen 7 8845HS, 16 thread, RAM 16 GB" as host2 {
   node "node-b  VM 3 vCPU 3,5 GiB\nworker" as nb {
     database "shard-1\nsalinan" as b1
     database "shard-2\nsalinan" as b2
     rectangle "kafka-1\naggregator\ntraefik, client-api" as bspread
   }
-}
-
-frame "Laptop 2  ASUS TUF A14\nRyzen 7 8845HS, 16 thread, RAM 16 GB" as host2 {
   node "node-c  VM 3 vCPU 3,5 GiB\nworker" as nc {
     database "shard-2\nsalinan" as c2
     database "shard-3\nsalinan" as c3
     rectangle "kafka-2\naggregator\nclient-api" as cspread
   }
-  rectangle "k6\ndi luar cluster" as k6
 }
 
 rectangle "Ditempatkan bebas oleh scheduler\nfeed-connector, fire-processor\nsensor-adapter, Sensor Pantai\ndashboard-updater, pemda-portal" as floating
@@ -37,7 +37,7 @@ b2 <--> c2 : replikasi\nPatroni sinkron
 c3 <--> a3 : replikasi\nPatroni sinkron
 aspread <--> bspread : replikasi Kafka\nRF 3
 bspread <--> cspread : replikasi Kafka\nRF 3
-k6 ..> bspread : HTTP NodePort 30080
+k6 ..> aspread : HTTP NodePort 30080
 
 legend right
   **Cara membaca**

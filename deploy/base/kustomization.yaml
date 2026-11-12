@@ -20,3 +20,5 @@ resources:
   - apps/feed-connector.yaml
   - apps/fire-processor.yaml
   - apps/sensor.yaml
+  - apps/analytics-dashboard.yaml
+  - observability

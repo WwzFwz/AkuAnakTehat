@@ -6,7 +6,7 @@ Platform koordinasi kebencanaan BNPB untuk **IF4031 Arsitektur Aplikasi Terdistr
 
 M2 melanjutkan sistem M1 dengan satu perubahan besar pada jalur tulis, yaitu semua data masuk lewat Kafka lebih dulu sebelum disimpan ke tiga shard PostgreSQL. BMKG dan PVMBG tetap berupa mock sintetis, sedangkan Feed Satelit dan Sensor Pantai disediakan asisten.
 
-Bonus yang dikerjakan adalah node pada host fisik berbeda (node-c di laptop kedua) dan kapasitas yang menyesuaikan diri (autoscaler Client API). Cara membuktikan keduanya ada di bagian [Bonus](#bonus).
+Bonus yang dikerjakan adalah node pada host fisik berbeda (node-b dan node-c di laptop kedua) dan kapasitas yang menyesuaikan diri (autoscaler Client API). Cara membuktikan keduanya ada di bagian [Bonus](#bonus).
 
 ## Arsitektur
 
@@ -36,7 +36,7 @@ Sistem memisahkan empat alur agar kegagalan di satu sisi tidak langsung menghamb
 | `fire-processor` | Membentuk kebakaran dari deteksi hotspot | SQLite sendiri | `broker` |
 | `sensor-adapter` | Validasi Sensor Pantai, circuit breaker, dan jalur event kritis | Cursor di hostPath | `other` |
 | Sensor Pantai | Image dari asisten | Milik image | `sensor` |
-| `analytics-dashboard` *(belum tersedia)* | Halaman agregasi per jenis bahaya | Tidak persisten | `other` |
+| [analytics-dashboard](services/analytics-dashboard/) | Halaman agregasi per jenis bahaya | Tidak persisten | `other` |
 | [Dashboard Updater](services/dashboard-updater/README.md) | View hazard versi terbaru | SQLite sendiri | `consumer` |
 | [Notifier](services/notifier/README.md) | Jalur kritis, SSE, tanda terima, dan deduplikasi | SQLite sendiri | `consumer` |
 | [Pemda Portal](services/pemda-portal/README.md) | Subscriber tambahan tanpa perubahan producer | SQLite sendiri | `consumer` |
@@ -73,7 +73,7 @@ AkuAnakTehat/
 |   |-- feed-connector/      # SSE Feed Satelit ke Kafka
 |   |-- fire-processor/      # Pembentukan kebakaran dengan watermark
 |   |-- sensor-adapter/      # Isolasi Sensor Pantai dan jalur kritis
-|   |-- analytics-dashboard/ # Belum tersedia: dashboard analitik
+|   |-- analytics-dashboard/ # Dashboard analitik per jenis bahaya
 |   |-- dashboard-updater/   # View event di SQLite
 |   |-- notifier/            # Jalur kritis dan deduplikasi
 |   `-- pemda-portal/        # Subscriber tambahan
@@ -90,7 +90,7 @@ AkuAnakTehat/
 |   `-- trace/               # Penelusuran correlation ID
 |-- docs/
 |   |-- api/                 # Kontrak HTTP, storage, port, event
-|   |-- runbook/             # Belum tersedia: playbook per alert
+|   |-- runbook/             # Playbook per alert dan template post-mortem
 |   |-- evidence/            # Hasil pengujian
 |   |-- laporan/             # Laporan M1
 |   `-- laporan-m2/          # Laporan dan diagram M2
@@ -143,10 +143,10 @@ Langkah lengkap beserta penggantian node ada di [scripts/cluster/README.md](scri
    sh scripts/deploy/build-images.sh save bnpb-images.tar
    ```
 
-2. Sambungkan kedua laptop ke satu jaringan, misalnya hotspot HP, lalu buat VM di host masing-masing (PowerShell). Laptop pertama membuat node-a dan node-b, sedangkan laptop kedua membuat node-c. `-PublicKey` memasang kunci SSH host di VM. `-Bridge` menjembatani VM ke jaringan itu, dan `-Addresses` memberi tiap node alamat tetap di luar rentang DHCP hotspot. Cara memilih alamatnya ada di [panduan cluster](scripts/cluster/README.md#node-di-dua-laptop).
+2. Sambungkan kedua laptop ke satu jaringan, misalnya hotspot HP, lalu buat VM di host masing-masing (PowerShell). Laptop pertama membuat node-a, sedangkan laptop kedua membuat node-b dan node-c. `-PublicKey` memasang kunci SSH host di VM. `-Bridge` menjembatani VM ke jaringan itu, dan `-Addresses` memberi tiap node alamat tetap di luar rentang DHCP hotspot. Cara memilih alamatnya ada di [panduan cluster](scripts/cluster/README.md#node-di-dua-laptop).
 
    ```powershell
-   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <ubuntu-24.04.5-live-server-amd64.iso> -Only a,b -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=<alamat-a>,b=<alamat-b>
+   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <ubuntu-24.04.5-live-server-amd64.iso> -Only a -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=<alamat-a>
    ```
 
    Tanpa `-Bridge`, VM memakai jaringan host-only `192.168.56.11` sampai `.13`, yang hanya cukup bila semua node berada di satu laptop. Contoh alamat di langkah berikutnya memakai jaringan host-only ini.
@@ -180,19 +180,19 @@ Langkah lengkap beserta penggantian node ada di [scripts/cluster/README.md](scri
    sh scripts/deploy/load-catalog.sh <katalog.csv> -format csv -columns event_id=<kolom>,magnitude=<kolom>
    ```
 
-Titik masuk publik adalah `http://<alamat-node-mana-pun>:30080`. Ketika token Audit dari asisten sudah dibagikan, jalankan ulang deploy dengan `AUDIT_TOKEN=<token> sh scripts/deploy/deploy.sh demo`.
+Titik masuk publik adalah `http://<alamat-node-mana-pun>:30080`. Dashboard analitik dibuka di port 30400, Grafana di port 30300, dan Jaeger di port 30686 pada node mana pun. Grafana bisa dibaca tanpa login, sedangkan password admin-nya dibuat acak oleh `deploy.sh` di Secret `grafana-admin`. Ketika token Audit dari asisten sudah dibagikan, jalankan ulang deploy dengan `AUDIT_TOKEN=<token> sh scripts/deploy/deploy.sh demo`.
 
 ### Deklarasi topologi
 
 | Node | Peran | Jenis | Host fisik | vCPU dan RAM node | CPU dan RAM host |
 | --- | --- | --- | --- | --- | --- |
 | `node-a` | Control plane dan worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS ROG Flow X16 GV601RM | 4 vCPU, 5 GiB | AMD Ryzen 9 6900HS, 8 core 16 thread, RAM 16 GB (15,3 GiB terbaca) |
-| `node-b` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS ROG Flow X16 GV601RM | 3 vCPU, 3,5 GiB | Sama dengan node-a |
-| `node-c` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS TUF A14 | 3 vCPU, 3,5 GiB | AMD Ryzen 7 8845HS, 8 core 16 thread, RAM 16 GB |
+| `node-b` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS TUF A14 | 3 vCPU, 3,5 GiB | AMD Ryzen 7 8845HS, 8 core 16 thread, RAM 16 GB |
+| `node-c` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS TUF A14 | 3 vCPU, 3,5 GiB | Sama dengan node-b |
 
-Setiap node adalah VM dengan kernel sendiri. Di laptop pertama, VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan hypervisor untuk Virtualization-based Security. node-c ditempatkan di laptop kedua karena tiga VM di satu laptop membuat host kehabisan memori. Pada percobaan dua VM, node-b sempat berhenti 140 detik ([bukti](docs/evidence/m2-2026-11-07/README.md)). Alamat jaringan bersama kedua laptop ditulis di sini setelah ditetapkan.
+Setiap node adalah VM dengan kernel sendiri. Di laptop pertama, VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan hypervisor untuk Virtualization-based Security. node-b dan node-c ditempatkan di laptop kedua karena laptop pertama kehabisan memori bila menampung dua VM. Pada percobaan dua VM di laptop pertama, node-b sempat berhenti 140 detik ([bukti](docs/evidence/m2-2026-11-07/README.md)). Alamat jaringan bersama kedua laptop ditulis di sini setelah ditetapkan.
 
-Kelompok hanya punya dua perangkat fisik, jadi k6 berjalan native di ASUS TUF A14 di samping node-c, di luar pod aplikasi mana pun. Laptop pertama tidak dipakai karena dua VM sudah menyisakan sekitar 1 GB RAM. k6 dan node-c berbagi CPU laptop yang sama, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya. Perbandingan 1 dan 3 instance tetap sebanding karena keduanya diukur dalam kondisi yang sama.
+Kelompok hanya punya dua perangkat fisik, jadi k6 berjalan native di laptop pertama di samping node-a, di luar pod aplikasi mana pun. Laptop pertama dipilih karena hanya menampung satu VM, sehingga masih ada ruang untuk 3,3 sampai 4,1 GB memori k6. k6 dan node-a berbagi CPU laptop yang sama, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya. Perbandingan 1 dan 3 instance tetap sebanding karena keduanya diukur dalam kondisi yang sama.
 
 ### Variabel konfigurasi
 
@@ -229,7 +229,16 @@ Skrip pemasangan dan deploy membaca variabel berikut.
 
 ### Konfigurasi load test
 
-*Belum tersedia.* Bagian ini akan memuat skenario 10.000 VU, perubahan instance 3 ke 5 ke 2, dan perbandingan throughput 1 dan 3 instance.
+k6 berjalan native di laptop pertama, di luar pod aplikasi, dengan runner Python di `scripts/loadtest`. Token login dibagi antar VU oleh broker token, supaya 10.000 VU tidak menabrak batas login Auth Service. Rincian dan opsi lengkapnya ada di [panduan load test](scripts/loadtest/README.md).
+
+| Skenario | Perintah | Konfigurasi |
+| --- | --- | --- |
+| Beban sustained (P2.6) | `py scripts/loadtest/run.py --output docs/evidence/m2-<tanggal>/load` | 10.000 VU, naik 60 detik lalu tahan 120 detik, jeda 1 detik per iterasi, gagal bila galat di luar 429 terkontrol mencapai 1% |
+| Skala Aggregator selama beban (P2.6) | `py scripts/loadtest/scale_during_load.py --output docs/evidence/m2-<tanggal>/scale` | Aggregator diubah ke 3, 5, lalu 2 replika, satu langkah setiap 40 detik di dalam masa tahan |
+| Throughput 1 dan 3 Aggregator (P2.7) | `py scripts/loadtest/throughput_ratio.py --output docs/evidence/m2-<tanggal>/throughput` | 150 VU selama 60 detik per jumlah replika, dengan batas laju Client API dinaikkan sementara supaya yang terukur adalah Aggregator |
+| Ganti versi saat beban (P2.8) | `py scripts/loadtest/rolling_update.py --output docs/evidence/m2-<tanggal>/rolling --image <image-baru>` | Ganti image Aggregator lalu `rollout undo`, lulus hanya bila tidak ada satu pun permintaan gagal |
+
+Semua perintah membutuhkan `API_URL=http://<alamat-node>:30080` dan `kubectl` yang mengarah ke cluster. k6 dengan 10.000 VU memakai sekitar 3,3 sampai 4,1 GB memori.
 
 ## Demo dan pengujian
 
@@ -254,6 +263,7 @@ FIELD=$(token field-team '<secret field-team>')
 | 4. Node worker mati dan datanya hilang | Di host node itu: `VBoxManage controlvm bnpb-node-b poweroff`, lalu `VBoxManage unregistervm bnpb-node-b --delete`. Bandingkan `curl -H "Authorization: Bearer $AUDIT_TOKEN" "$ENTRY/internal/audit/checksum"` sebelum dan sesudahnya | Checksum sama dengan checksum asisten, Patroni menaikkan replica, dan permintaan tetap dijawab lengkap atau ditandai partial |
 | 5. Node baru ikut menanggung data | `kubectl delete node node-b`, buat ulang VM dengan `create-vms.ps1 -Only b`, jalankan `join-node.sh` dengan huruf `b` (atau huruf baru seperti `d`), lalu `sh scripts/cluster/replace-node.sh b <huruf>` | Patroni menyalin shard ke node baru, broker baru bergabung, dan penulisan serta pembacaan tetap berjalan |
 | 6. Tahan kehilangan node berikutnya | Ulangi kriteria 4 pada node lain setelah kriteria 5 selesai | Tidak ada HazardEvent yang hilang |
+| 7. Dashboard analitik | Buka `http://<alamat-node-a>:30400` saat semua node hidup dan saat satu node worker dimatikan | Agregasi per jenis bahaya sama dengan hitungan Audit API, dan penanda belum lengkap tampil saat ada shard yang tidak terjangkau |
 
 ### P2, banyak instance Aggregator
 
@@ -264,9 +274,9 @@ FIELD=$(token field-team '<secret field-team>')
 | 3. Leader hilang | `kubectl -n $NS delete pod <pod-leader>` | Instance lain menjadi leader tanpa data ganda |
 | 4. Jam satu node bergeser | Di node: `sudo timedatectl set-ntp false && sudo date -s "+45 seconds"`, lalu `sudo date -s "-75 seconds"`, dan pulihkan dengan `sudo timedatectl set-ntp true` | Tidak pernah ada dua instance yang berhasil menyimpan siklus polling yang sama. Leader lama ditolak broker (`poll_fenced` di log dan `bnpb_poll_fenced_total`) |
 | 5. Node leader dibekukan | Di host node itu: `VBoxManage controlvm bnpb-node-b pause`, tunggu lebih dari `LEADER_SESSION_TIMEOUT`, lalu `VBoxManage controlvm bnpb-node-b resume` | Leader baru terpilih, dan leader lama yang bangun tidak bisa menulis |
-| 6. Beban 10.000 VU sambil mengubah jumlah instance | Skenario k6 di `scripts/loadtest`, sambil menjalankan `kubectl -n $NS scale deployment/aggregator --replicas=5` lalu `--replicas=2` | Error rate di luar penolakan terkontrol di bawah 1% |
-| 7. Throughput 3 instance dibanding 1 instance | Skenario k6 yang sama dengan `--replicas=1` dan `--replicas=3` | Kelipatan throughput |
-| 8. Ganti versi saat beban berjalan | `kubectl -n $NS set image deployment/aggregator aggregator=ghcr.io/wwzfwz/akuanaktehat-aggregator:<versi-baru>`, lalu `kubectl -n $NS rollout undo deployment/aggregator` | Tidak ada permintaan gagal. Hasil uji dua node ada di [bukti 7 November](docs/evidence/m2-2026-11-07/README.md) |
+| 6. Beban 10.000 VU sambil mengubah jumlah instance | `py scripts/loadtest/scale_during_load.py --output docs/evidence/m2-<tanggal>/scale` | Error rate di luar penolakan terkontrol di bawah 1% |
+| 7. Throughput 3 instance dibanding 1 instance | `py scripts/loadtest/throughput_ratio.py --output docs/evidence/m2-<tanggal>/throughput` | Kelipatan throughput 3 instance terhadap 1 instance, dengan target minimal 2 kali |
+| 8. Ganti versi saat beban berjalan | `py scripts/loadtest/rolling_update.py --output docs/evidence/m2-<tanggal>/rolling --image <image-baru>` | Tidak ada permintaan gagal selama ganti versi dan `rollout undo`. Hasil uji tanpa beban ada di [bukti 7 November](docs/evidence/m2-2026-11-07/README.md) |
 
 ### P3, pesan gagal dan laporan lapangan
 
@@ -327,7 +337,7 @@ Metrik dibuka dengan `kubectl -n $NS port-forward deployment/sensor-adapter 8096
 
 | Bonus | Perintah | Yang diperiksa |
 | --- | --- | --- |
-| Node pada host fisik berbeda | `kubectl get nodes -o wide` dan tampilan VirtualBox di kedua laptop. Ukur jaringan antar-node dengan `ssh bnpb@<alamat-node-a> ping -c 20 <alamat-node-c>`. Putuskan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua, lalu nyalakan lagi | node-c berada di laptop kedua, latensi dan keterlambatan data antar-node tercatat, dan selama Wi-Fi mati sistem berperilaku seperti kehilangan node pada P1.4 lalu pulih setelah Wi-Fi kembali |
+| Node pada host fisik berbeda | `kubectl get nodes -o wide` dan tampilan VirtualBox di kedua laptop. Ukur jaringan antar-node dengan `ssh bnpb@<alamat-node-a> ping -c 20 <alamat-node-b>`. Putuskan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua, lalu nyalakan lagi | node-b dan node-c berada di laptop kedua, dan latensi serta keterlambatan data antar-host tercatat. Mematikan Wi-Fi laptop kedua memutus dua node sekaligus, sehingga shard-2 tidak terjangkau dan Kafka berhenti menerima tulisan. Pembacaan shard-1 dan shard-3 tetap dijawab dengan `partial`, lalu sistem pulih sendiri setelah Wi-Fi kembali |
 | Kapasitas yang menyesuaikan diri | Jalankan skenario k6 di `scripts/loadtest` sambil memantau `kubectl -n $NS get hpa client-api -w` dan `kubectl -n $NS get pods -l app.kubernetes.io/name=client-api -w` | Client API bertambah dari 2 sampai paling banyak 5 instance saat CPU melewati 70% dari request, lalu berkurang satu per menit setelah beban turun, tanpa permintaan gagal karena `preStop` 5 detik. Aggregator sengaja tidak memakai autoscaler, karena P2.6 mengubah jumlah instancenya secara manual |
 
 ### Pemulihan setelah pengujian

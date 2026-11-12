@@ -18,6 +18,6 @@ Percobaan pertama di k3s dijalankan pada dua node pada 7 November 2026. Deploy s
 
 \begin{itemize}
 \item Redis, Auth Service, dan Notifier masing-masing satu instance di node-a. Kehilangan node-a menghentikan login baru dan peringatan sampai node itu kembali. Spesifikasi hanya mewajibkan skenario mati pada node \en{worker}, dan hal ini dinyatakan sebagai batasan.
-\item Tiga VM tidak muat di satu laptop, sehingga cluster membutuhkan dua laptop. k6 berjalan di laptop kedua bersama node-c, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya.
+\item Tiga VM tidak muat di satu laptop, sehingga cluster membutuhkan dua laptop. k6 berjalan di laptop pertama bersama node-a, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya.
 \item Sistem belum memakai TLS internal dan autentikasi Kafka.
 \end{itemize}

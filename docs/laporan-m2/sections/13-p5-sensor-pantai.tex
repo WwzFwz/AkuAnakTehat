@@ -55,7 +55,9 @@ Notifier mendorong peringatan kritis lewat \texttt{GET /v1/alerts/stream} begitu
 
 \subsubsection*{Kelas prioritas di Client API}
 
-\pending{Mekanisme kelas prioritas dan slot cadangan Client API untuk kriteria 5 ditulis bersama implementasinya.}
+Setiap instance Client API melayani paling banyak \texttt{MAX\_CONCURRENT} permintaan sekaligus, yaitu 100. Kelas permintaan diambil dari \en{subject} token, yaitu \texttt{field-team}, \texttt{bnpb-ops}, atau \texttt{media}, dan klien yang tidak dikenal masuk kelas terendah. Media hanya boleh mengambil slot selama masih ada lebih dari \texttt{ADMISSION\_RESERVED} slot kosong, yaitu 20. Akibatnya, saat beban naik, Media ditolak lebih dulu dengan 429 dan \texttt{Retry-After}, sedangkan Tim Lapangan dan BNPB Internal Ops masih punya 20 slot cadangan. Penolakan ini bersifat \en{load shedding} yang terkendali, bukan antrean tanpa batas, dan \en{token bucket} per identitas dari M1 tetap berlaku di depannya. Jumlah penolakan dan permintaan yang sedang dilayani per kelas tercatat di \nolinkurl{bnpb_admission_rejected_total} dan \nolinkurl{bnpb_admission_in_flight}. Karena slot dihitung per instance, kapasitas total ikut bertambah ketika \en{autoscaler} menambah pod Client API.
+
+\coderef{services/client-api/internal/middleware/admission.go}
 
 \subsection{Alternatif dan \en{trade-off}}
 

@@ -35,7 +35,7 @@ Ada tiga jenis lalu lintas yang melintasi node. Pertama, Patroni mereplikasi set
 Node & Peran & Jenis & Host fisik & vCPU dan RAM node\\
 \midrule
 node-a & \en{Control plane} dan \en{worker} & VM VirtualBox 7.2.2 & ASUS ROG Flow X16 GV601RM & 4 vCPU, 5 GiB\\
-node-b & \en{Worker} & VM VirtualBox 7.2.2 & ASUS ROG Flow X16 GV601RM & 3 vCPU, 3,5 GiB\\
+node-b & \en{Worker} & VM VirtualBox 7.2.2 & ASUS TUF A14 & 3 vCPU, 3,5 GiB\\
 node-c & \en{Worker} & VM VirtualBox 7.2.2 & ASUS TUF A14 & 3 vCPU, 3,5 GiB\\
 \bottomrule
 \end{tabularx}
@@ -49,11 +49,11 @@ ASUS TUF A14 & AMD Ryzen 7 8845HS dengan 8 \en{core} dan 16 \en{thread}, RAM 16 
 \bottomrule
 \end{tabularx}
 
-Semua node memakai Ubuntu Server 24.04.5 dan k3s v1.31.6. Kedua laptop terhubung ke satu \en{hotspot} dengan adaptor \en{bridged}, dan setiap node mendapat alamat tetap di luar rentang DHCP \en{hotspot}. Pada laptop pertama VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan \en{hypervisor} untuk \en{Virtualization-based Security}. k6 berjalan di laptop kedua, di luar pod aplikasi mana pun, karena kelompok hanya memiliki dua perangkat fisik.
+Semua node memakai Ubuntu Server 24.04.5 dan k3s v1.31.6. Kedua laptop terhubung ke satu \en{hotspot} dengan adaptor \en{bridged}, dan setiap node mendapat alamat tetap di luar rentang DHCP \en{hotspot}. Pada laptop pertama VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan \en{hypervisor} untuk \en{Virtualization-based Security}. k6 berjalan di laptop pertama, di luar pod aplikasi mana pun, karena kelompok hanya memiliki dua perangkat fisik dan laptop pertama hanya menampung satu VM.
 
 \pending{Isi alamat jaringan tiap node setelah \en{hotspot} untuk demo ditetapkan.}
 
-Node-c ditempatkan di laptop kedua karena tiga VM tidak muat di satu laptop. Pada percobaan dengan dua VM saja, RAM yang tersisa bagi Windows tinggal sekitar 1 GB, dan node-b sempat berhenti 140 detik karena memorinya ditukar ke disk oleh host (\bukti{m2-2026-11-07/README.md}).
+node-b dan node-c ditempatkan di laptop kedua karena laptop pertama kehabisan memori bila menampung dua VM. Pada percobaan dengan dua VM di laptop pertama, RAM yang tersisa bagi Windows tinggal sekitar 1 GB, dan node-b sempat berhenti 140 detik karena memorinya ditukar ke disk oleh host (\bukti{m2-2026-11-07/README.md}).
 
 \subsection{Sumber daya dan label}
 

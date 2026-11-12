@@ -99,4 +99,22 @@ Toleransi \en{node} k3s & 16 s dan 15 s & Node dianggap \en{NotReady} setelah 16
 
 \textbf{4. Konfigurasi \en{load test}.}
 
-\pending{Tulis skenario k6, jumlah VU, durasi, perubahan instance 3, 5, lalu 2, mesin yang menjalankan k6, dan hasilnya setelah \en{load test} dijalankan.}
+\en{Load test} memakai k6 yang berjalan native di laptop pertama, di luar pod aplikasi, karena k6 di dalam \en{container} pernah menghasilkan durasi negatif pada M1. Runner Python di \texttt{scripts/loadtest} menyiapkan cluster, menjalankan k6, lalu menyimpan keluarannya sebagai bukti. Token login dibagi antar \en{virtual user} oleh sebuah broker token, sehingga 10.000 VU tidak menabrak batas login Auth Service.
+
+\begin{longtable}{P{0.24\linewidth}P{0.66\linewidth}}
+\toprule
+Skenario & Konfigurasi\\
+\midrule
+\endhead
+Beban sustained & 10.000 VU dengan masa naik 60 detik dan masa tahan 120 detik, jeda 1 detik per iterasi. Run gagal bila galat di luar 429 terkontrol mencapai 1\%. Jumlah koneksi dihitung di mesin k6 dan harus minimal 50 selama 60 detik\\
+Skala selama beban & Aggregator diubah ke 3, 5, lalu 2 replika, satu langkah setiap 40 detik di dalam masa tahan, dengan waktu siap setiap langkah dicatat\\
+Throughput 1 dan 3 instance & 150 VU selama 60 detik untuk setiap jumlah replika. Batas laju Client API dinaikkan sementara dan jumlah VU dijaga di bawah slot Client API, supaya yang jenuh adalah Aggregator dengan batas CPU 1 \en{core}\\
+Ganti versi saat beban & \en{Image} Aggregator diganti lalu dikembalikan dengan \texttt{kubectl rollout undo}. Run lulus hanya bila tidak ada satu pun permintaan gagal\\
+\bottomrule
+\end{longtable}
+
+Angka throughput bukan kapasitas maksimum cluster, karena Aggregator sengaja dibatasi satu \en{core} dan k6 berbagi CPU dengan node-a di laptop yang sama.
+
+\coderef{scripts/loadtest/README.md}
+
+\pending{Isi hasil keempat skenario dari cluster tiga node.}
