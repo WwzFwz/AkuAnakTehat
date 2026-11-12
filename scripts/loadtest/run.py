@@ -7,6 +7,7 @@ env/demo-clients.json, so k6 never sees them. PVMBG gets a fixed 3 second delay
 through kubectl for the run and its previous delay is restored afterwards.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import json
 import math
@@ -210,6 +211,20 @@ def run(name, duration=None, connections=False):
     if connections:
         check_connections(samples)
     print(f"PASS {name}", flush=True)
+
+
+def run_alongside(name, action, connections=False):
+    """Runs scenario name while action runs in a background thread, and returns what action returns.
+
+    action should write its own record, so the record survives a failed k6 run.
+    """
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(action)
+        try:
+            run(name, connections=connections)
+        finally:
+            outcome = future.result()
+    return outcome
 
 
 def check_timings(name):

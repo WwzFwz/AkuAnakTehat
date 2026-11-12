@@ -7,7 +7,6 @@ run. The replica count from before the run is restored afterwards. The k6
 thresholds fail the run when errors other than controlled rejections reach 1%.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
@@ -104,21 +103,20 @@ def run_scale_steps(steps, pause_seconds, cluster):
     return records
 
 
-def scale_after_ramp(steps, pause_seconds, cluster):
+def wait_for_ramp():
     time.sleep(run.parse_duration(os.environ.get("RAMP") or run.DEFAULT_SUSTAINED_RAMP))
-    return run_scale_steps(steps, pause_seconds, cluster)
+
+
+def scale_after_ramp(steps, pause_seconds, cluster):
+    wait_for_ramp()
+    records = run_scale_steps(steps, pause_seconds, cluster)
+    (run.RESULTS / "scale-steps.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    return records
 
 
 def run_with_scaling(steps, pause_seconds, cluster):
     """Runs sustained.js and the scale steps side by side, and returns the step records."""
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        scaling = executor.submit(scale_after_ramp, steps, pause_seconds, cluster)
-        try:
-            run.run("sustained", connections=True)
-        finally:
-            records = scaling.result()
-            (run.RESULTS / "scale-steps.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
-    return records
+    return run.run_alongside("sustained", lambda: scale_after_ramp(steps, pause_seconds, cluster), connections=True)
 
 
 def main():

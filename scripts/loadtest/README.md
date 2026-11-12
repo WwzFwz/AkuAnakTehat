@@ -14,6 +14,7 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 | `sustained.js` | P2.6: VU dinaikkan selama `RAMP` (bawaan 60 s) sampai `VUS` (bawaan 10.000), lalu ditahan selama `DURATION` (bawaan 120 s). Token dari broker. |
 | `outage.js` | Aktifkan outage PVMBG, verifikasi seismic tetap tersedia dengan BMKG sehat, ukur volcanic stale/unavailable, lalu verifikasi pemulihan. |
 | `auth.js` | Mengambil token dari `token_broker.py`, meminta token baru sekali setelah 401, dan metrik error. |
+| `rolling_update.py` | P2.8: mengganti image Aggregator lalu rollback selama `sustained.js` berjalan, dan lulus hanya bila tidak ada permintaan yang gagal. |
 | `scale_during_load.py` | P2.6: menjalankan `sustained.js` sambil mengubah Aggregator 3, 5, lalu 2 selama masa tahan, lalu memulihkan jumlah replika awal. |
 | `throughput.js` | P2.7: VU tetap tanpa jeda membaca `/v1/hazards/seismic`, sehingga Aggregator yang menentukan laju. |
 | `throughput_ratio.py` | P2.7: mengukur `throughput.js` dengan 1 lalu 3 Aggregator dan menulis rasionya ke `ratio.json`. |
@@ -154,6 +155,26 @@ dinyatakan di laporan.
 Aggregator, bukan penolakan admission. Bila `controlled_429` di `ratio.json` tidak 0, turunkan
 `VUS`. Skrip keluar dengan galat bila rasio di bawah 2,0 atau salah satu run mencapai 1%
 galat. `ratio.json` tetap ditulis.
+
+### Ganti versi Aggregator selama beban (P2.8)
+
+```powershell
+$env:API_URL = 'http://192.168.56.11:30080'
+py scripts/loadtest/rolling_update.py --output docs/evidence/m2-<tanggal>/rolling `
+  --image ghcr.io/wwzfwz/akuanaktehat-aggregator:<tag-baru>
+```
+
+Setelah masa naik selesai, skrip mengganti image container `aggregator` dengan `--image`,
+menunggu `kubectl rollout status`, lalu mengembalikannya dengan `kubectl rollout undo`.
+Rollback ikut diuji karena rancangan meminta rollback dicoba di P2.8. Kedua rollout harus
+selesai di dalam masa tahan. Bawaannya 300 s, karena dua rollout tiga pod dengan
+`maxSurge: 1` tidak muat di 120 s. Bila run berhenti sebelum rollback, image awal dipasang
+lagi. Skrip menolak `--image` yang sama dengan image yang sedang berjalan.
+
+`rollouts.json` mencatat setiap rollout: image, detik mulai, lama rollout, dan pod beserta
+node, image, dan status terminating. `failures.json` mencatat jumlah permintaan yang gagal,
+yaitu semua jawaban selain 200 dan 429 terkontrol, termasuk galat koneksi. Run lulus hanya
+bila jumlahnya 0, lebih ketat dari threshold k6 yang 1%.
 
 ### k6 tanpa runner
 
