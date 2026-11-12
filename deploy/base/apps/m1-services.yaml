@@ -83,6 +83,7 @@ spec:
   template:
     metadata:
       labels: { app.kubernetes.io/name: auth-service, role: api }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8090", prometheus.io/path: /metrics }
     spec:
       priorityClassName: bnpb-read-path
       nodeSelector: { bnpb.io/node: a }
@@ -137,6 +138,7 @@ spec:
   template:
     metadata:
       labels: { app.kubernetes.io/name: bmkg-mock, role: mock }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8081", prometheus.io/path: /metrics }
     spec:
       priorityClassName: bnpb-read-path
       nodeSelector: { bnpb.io/node: a }
@@ -175,6 +177,7 @@ spec:
   template:
     metadata:
       labels: { app.kubernetes.io/name: pvmbg-mock, role: mock }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8082", prometheus.io/path: /metrics }
     spec:
       priorityClassName: bnpb-read-path
       nodeSelector: { bnpb.io/node: a }
