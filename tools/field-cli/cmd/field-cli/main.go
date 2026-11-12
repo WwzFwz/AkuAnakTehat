@@ -18,10 +18,14 @@ const usage = `field-cli reads hazards through client-api.
 Commands:
   list [flags]             List hazards
   get <hazard-id> [flags]  Get one hazard
+  report [flags]           Send a field report, keeping it in the local spool until accepted
+  resend [flags]           Send every spooled report that was not accepted yet
+  alerts [flags]           Receive alerts and confirm each one until interrupted
 
 Connection flags can also be configured with FIELD_CLI_* environment variables:
   FIELD_CLI_API_URL, FIELD_CLI_AUTH_URL, FIELD_CLI_CLIENT_ID,
-  FIELD_CLI_CLIENT_SECRET, FIELD_CLI_TIMEOUT
+  FIELD_CLI_CLIENT_SECRET, FIELD_CLI_TIMEOUT, FIELD_CLI_SPOOL_DIR,
+  FIELD_CLI_DEVICE_ID
 `
 
 type connectionFlags struct {
@@ -50,6 +54,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runList(args[1:], stdout, stderr)
 	case "get":
 		return runGet(args[1:], stdout, stderr)
+	case "report":
+		return runReport(args[1:], stdout, stderr)
+	case "resend":
+		return runResend(args[1:], stdout, stderr)
+	case "alerts":
+		return runAlerts(args[1:], stdout, stderr)
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
 	}
@@ -62,7 +72,7 @@ func runList(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	typeFlag := fs.String("type", "", "SEISMIC or VOLCANIC")
+	typeFlag := fs.String("type", "", "SEISMIC, VOLCANIC, WILDFIRE, or COASTAL")
 	severity := fs.String("severity", "", "NORMAL, WASPADA, SIAGA, or AWAS")
 	since := fs.String("since", "", "occurred_at lower bound in RFC3339")
 	limit := fs.Int("limit", 100, "number of hazards to request (1-500)")

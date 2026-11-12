@@ -183,7 +183,10 @@ type Config struct {
 type Client struct {
 	apiURL     *url.URL
 	httpClient *http.Client
-	tokens     *TokenSource
+	// streamClient has no overall timeout, because the alert stream stays open; the
+	// stream watches its own idle time instead.
+	streamClient *http.Client
+	tokens       *TokenSource
 }
 
 func New(cfg Config) (*Client, error) {
@@ -199,11 +202,13 @@ func New(cfg Config) (*Client, error) {
 		return nil, err
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	httpClient := &http.Client{Transport: transport, Timeout: cfg.Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	httpClient := &http.Client{Transport: transport, Timeout: cfg.Timeout, CheckRedirect: noRedirect}
 	return &Client{
-		apiURL:     apiURL,
-		httpClient: httpClient,
-		tokens:     NewTokenSource(httpClient, authURL.String(), cfg.ClientID, cfg.ClientSecret),
+		apiURL:       apiURL,
+		httpClient:   httpClient,
+		streamClient: &http.Client{Transport: transport, CheckRedirect: noRedirect},
+		tokens:       NewTokenSource(httpClient, authURL.String(), cfg.ClientID, cfg.ClientSecret),
 	}, nil
 }
 
@@ -240,8 +245,10 @@ func (o ListOptions) query() (url.Values, error) {
 	query := make(url.Values)
 	if o.Type != "" {
 		o.Type = strings.ToUpper(o.Type)
-		if o.Type != "SEISMIC" && o.Type != "VOLCANIC" {
-			return nil, fmt.Errorf("type must be SEISMIC or VOLCANIC")
+		switch o.Type {
+		case "SEISMIC", "VOLCANIC", "WILDFIRE", "COASTAL":
+		default:
+			return nil, fmt.Errorf("type must be SEISMIC, VOLCANIC, WILDFIRE, or COASTAL")
 		}
 		query.Set("type", o.Type)
 	}
@@ -275,47 +282,82 @@ func (o ListOptions) query() (url.Values, error) {
 }
 
 func (c *Client) do(ctx context.Context, path string, query url.Values) ([]byte, error) {
+	return c.call(ctx, apiRequest{method: http.MethodGet, path: path, query: query})
+}
+
+// apiRequest is one authenticated call to the public entry point.
+type apiRequest struct {
+	method string
+	path   string
+	query  url.Values
+	body   []byte
+	header http.Header
+}
+
+// call sends req with a bearer token and retries once with a fresh token after 401.
+func (c *Client) call(ctx context.Context, req apiRequest) ([]byte, error) {
 	token, err := c.tokens.Token(ctx)
 	if err != nil {
 		return nil, err
 	}
 	correlationID := newCorrelationID()
 	for attempt := 0; attempt < 2; attempt++ {
-		u := *c.apiURL
-		u.Path = strings.TrimRight(u.Path, "/") + path
-		u.RawQuery = query.Encode()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		status, body, err := c.send(ctx, req, token, correlationID)
 		if err != nil {
-			return nil, ErrInvalidConfiguration
+			return nil, err
 		}
-		req.Header.Set("Accept", "application/json")
-		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("X-Correlation-ID", correlationID)
-		resp, err := c.httpClient.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("API request failed: %w", err)
-		}
-		body, readErr := readBody(resp.Body)
-		resp.Body.Close()
-		if readErr != nil {
-			return nil, readErr
-		}
-		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
+		if status == http.StatusUnauthorized && attempt == 0 {
 			c.tokens.invalidateToken(token)
-			token, err = c.tokens.Token(ctx)
-			if err != nil {
+			if token, err = c.tokens.Token(ctx); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			var failure tokenError
-			_ = json.Unmarshal(body, &failure)
-			return nil, &APIError{Status: resp.StatusCode, Code: failure.Error}
+		if status < 200 || status >= 300 {
+			return nil, &APIError{Status: status, Code: errorCode(body)}
 		}
 		return body, nil
 	}
 	return nil, &APIError{Status: http.StatusUnauthorized, Code: "invalid_token"}
+}
+
+func (c *Client) send(ctx context.Context, req apiRequest, token, correlationID string) (int, []byte, error) {
+	u := *c.apiURL
+	u.Path = strings.TrimRight(u.Path, "/") + req.path
+	u.RawQuery = req.query.Encode()
+	httpReq, err := http.NewRequestWithContext(ctx, req.method, u.String(), bytes.NewReader(req.body))
+	if err != nil {
+		return 0, nil, ErrInvalidConfiguration
+	}
+	for name, values := range req.header {
+		httpReq.Header[name] = values
+	}
+	httpReq.Header.Set("Accept", "application/json")
+	httpReq.Header.Set("Authorization", "Bearer "+token)
+	httpReq.Header.Set("X-Correlation-ID", correlationID)
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return 0, nil, fmt.Errorf("API request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := readBody(resp.Body)
+	return resp.StatusCode, body, err
+}
+
+// errorCode reads both error shapes in use: {"error":"code"} from Client API and
+// {"error":{"code":"..."}} from the Notifier.
+func errorCode(body []byte) string {
+	var flat tokenError
+	if json.Unmarshal(body, &flat) == nil && flat.Error != "" {
+		return flat.Error
+	}
+	var nested struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &nested)
+	return nested.Error.Code
 }
 
 func PrintJSON(w io.Writer, body []byte) error {
