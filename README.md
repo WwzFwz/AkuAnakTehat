@@ -36,7 +36,7 @@ Sistem memisahkan empat alur agar kegagalan di satu sisi tidak langsung menghamb
 | `fire-processor` | Membentuk kebakaran dari deteksi hotspot | SQLite sendiri | `broker` |
 | `sensor-adapter` | Validasi Sensor Pantai, circuit breaker, dan jalur event kritis | Cursor di hostPath | `other` |
 | Sensor Pantai | Image dari asisten | Milik image | `sensor` |
-| `analytics-dashboard` *(belum tersedia)* | Halaman agregasi per jenis bahaya | Tidak persisten | `other` |
+| [analytics-dashboard](services/analytics-dashboard/) | Halaman agregasi per jenis bahaya | Tidak persisten | `other` |
 | [Dashboard Updater](services/dashboard-updater/README.md) | View hazard versi terbaru | SQLite sendiri | `consumer` |
 | [Notifier](services/notifier/README.md) | Jalur kritis, SSE, tanda terima, dan deduplikasi | SQLite sendiri | `consumer` |
 | [Pemda Portal](services/pemda-portal/README.md) | Subscriber tambahan tanpa perubahan producer | SQLite sendiri | `consumer` |
@@ -73,7 +73,7 @@ AkuAnakTehat/
 |   |-- feed-connector/      # SSE Feed Satelit ke Kafka
 |   |-- fire-processor/      # Pembentukan kebakaran dengan watermark
 |   |-- sensor-adapter/      # Isolasi Sensor Pantai dan jalur kritis
-|   |-- analytics-dashboard/ # Belum tersedia: dashboard analitik
+|   |-- analytics-dashboard/ # Dashboard analitik per jenis bahaya
 |   |-- dashboard-updater/   # View event di SQLite
 |   |-- notifier/            # Jalur kritis dan deduplikasi
 |   `-- pemda-portal/        # Subscriber tambahan
@@ -90,7 +90,7 @@ AkuAnakTehat/
 |   `-- trace/               # Penelusuran correlation ID
 |-- docs/
 |   |-- api/                 # Kontrak HTTP, storage, port, event
-|   |-- runbook/             # Belum tersedia: playbook per alert
+|   |-- runbook/             # Playbook per alert dan template post-mortem
 |   |-- evidence/            # Hasil pengujian
 |   |-- laporan/             # Laporan M1
 |   `-- laporan-m2/          # Laporan dan diagram M2
@@ -180,7 +180,7 @@ Langkah lengkap beserta penggantian node ada di [scripts/cluster/README.md](scri
    sh scripts/deploy/load-catalog.sh <katalog.csv> -format csv -columns event_id=<kolom>,magnitude=<kolom>
    ```
 
-Titik masuk publik adalah `http://<alamat-node-mana-pun>:30080`. Ketika token Audit dari asisten sudah dibagikan, jalankan ulang deploy dengan `AUDIT_TOKEN=<token> sh scripts/deploy/deploy.sh demo`.
+Titik masuk publik adalah `http://<alamat-node-mana-pun>:30080`. Dashboard analitik dibuka di port 30400, Grafana di port 30300, dan Jaeger di port 30686 pada node mana pun. Grafana bisa dibaca tanpa login, sedangkan password admin-nya dibuat acak oleh `deploy.sh` di Secret `grafana-admin`. Ketika token Audit dari asisten sudah dibagikan, jalankan ulang deploy dengan `AUDIT_TOKEN=<token> sh scripts/deploy/deploy.sh demo`.
 
 ### Deklarasi topologi
 
@@ -254,6 +254,7 @@ FIELD=$(token field-team '<secret field-team>')
 | 4. Node worker mati dan datanya hilang | Di host node itu: `VBoxManage controlvm bnpb-node-b poweroff`, lalu `VBoxManage unregistervm bnpb-node-b --delete`. Bandingkan `curl -H "Authorization: Bearer $AUDIT_TOKEN" "$ENTRY/internal/audit/checksum"` sebelum dan sesudahnya | Checksum sama dengan checksum asisten, Patroni menaikkan replica, dan permintaan tetap dijawab lengkap atau ditandai partial |
 | 5. Node baru ikut menanggung data | `kubectl delete node node-b`, buat ulang VM dengan `create-vms.ps1 -Only b`, jalankan `join-node.sh` dengan huruf `b` (atau huruf baru seperti `d`), lalu `sh scripts/cluster/replace-node.sh b <huruf>` | Patroni menyalin shard ke node baru, broker baru bergabung, dan penulisan serta pembacaan tetap berjalan |
 | 6. Tahan kehilangan node berikutnya | Ulangi kriteria 4 pada node lain setelah kriteria 5 selesai | Tidak ada HazardEvent yang hilang |
+| 7. Dashboard analitik | Buka `http://<alamat-node-a>:30400` saat semua node hidup dan saat satu node worker dimatikan | Agregasi per jenis bahaya sama dengan hitungan Audit API, dan penanda belum lengkap tampil saat ada shard yang tidak terjangkau |
 
 ### P2, banyak instance Aggregator
 

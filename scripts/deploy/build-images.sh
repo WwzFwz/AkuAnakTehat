@@ -9,7 +9,7 @@ mode="${1:?usage: build-images.sh push|save <archive>}"
 registry="${REGISTRY:-ghcr.io/wwzfwz}"
 tag="${TAG:-milestone-2}"
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-services="aggregator client-api auth-service bmkg-mock pvmbg-mock dashboard-updater notifier pemda-portal feed-connector fire-processor sensor-adapter"
+services="aggregator client-api auth-service bmkg-mock pvmbg-mock dashboard-updater notifier pemda-portal feed-connector fire-processor sensor-adapter analytics-dashboard"
 
 images=""
 for service in $services; do

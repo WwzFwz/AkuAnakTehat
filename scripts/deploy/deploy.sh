@@ -45,6 +45,15 @@ superuser_secrets() {
   fi
 }
 
+# Grafana falls back to the password "admin" without this Secret, which must not happen
+# once the cluster sits on a shared network. Read it back with:
+#   kubectl -n sistem-informasi-kebencanaan-bnpb get secret grafana-admin -o jsonpath='{.data.GF_SECURITY_ADMIN_PASSWORD}' | base64 -d
+grafana_secret() {
+  if ! kubectl -n "$namespace" get secret grafana-admin >/dev/null 2>&1; then
+    apply_secret grafana-admin --from-literal=GF_SECURITY_ADMIN_PASSWORD="$(random_password)"
+  fi
+}
+
 aggregator_secrets() {
   app_password=$(value postgres POSTGRES_PASSWORD)
   super_password=$(kubectl -n "$namespace" get secret postgres-superuser -o jsonpath='{.data.PGPASSWORD_SUPERUSER}' | base64 -d)
@@ -96,6 +105,7 @@ main() {
   require_env
   kubectl apply -f deploy/base/platform/namespace.yaml
   superuser_secrets
+  grafana_secret
   aggregator_secrets
   service_secrets
   kubectl -n "$namespace" create configmap kafka-topics-script --from-file=init-topics.sh=infra/kafka/init-topics.sh \
@@ -116,6 +126,7 @@ main() {
   wait_for deployment/aggregator 300s
   kubectl apply -f "$tester_manifest"
   echo "BNPB is up. Public entry: http://<any-node-ip>:30080"
+  echo "Analytics dashboard :30400, Grafana :30300, Jaeger :30686 on any node"
 }
 
 main

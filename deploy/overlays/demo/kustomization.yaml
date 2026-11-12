@@ -15,3 +15,4 @@ images:
   - { name: akuanaktehat/feed-connector, newName: ghcr.io/wwzfwz/akuanaktehat-feed-connector, newTag: milestone-2 }
   - { name: akuanaktehat/fire-processor, newName: ghcr.io/wwzfwz/akuanaktehat-fire-processor, newTag: milestone-2 }
   - { name: akuanaktehat/sensor-adapter, newName: ghcr.io/wwzfwz/akuanaktehat-sensor-adapter, newTag: milestone-2 }
+  - { name: akuanaktehat/analytics-dashboard, newName: ghcr.io/wwzfwz/akuanaktehat-analytics-dashboard, newTag: milestone-2 }
