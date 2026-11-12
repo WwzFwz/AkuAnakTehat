@@ -3,113 +3,70 @@ import { sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 
 export const API_URL = (__ENV.API_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
-export const AUTH_URL = (__ENV.AUTH_URL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
 export const PVMBG_URL = (__ENV.PVMBG_URL || 'http://127.0.0.1:8082').replace(/\/+$/, '');
 export const HTTP_TIMEOUT = __ENV.K6_HTTP_TIMEOUT || '5s';
+// Tokens come from token_broker.py, which logs in once per client. Every virtual user
+// logging in itself would exceed the Auth Service limit of 20 requests per second.
+export const TOKEN_BROKER_URL = (__ENV.TOKEN_BROKER_URL || 'http://127.0.0.1:8099').replace(/\/+$/, '');
+const BROKER_ATTEMPTS = 3;
+// The broker renews halfway through a token's lifetime. Each user asks again at a random
+// moment in the first half of the remaining time, so 10000 users do not ask at once.
+const RENEW_SPREAD_SHARE = 0.5;
 
 export const controlled429 = new Counter('controlled_429');
-export const auth429 = new Counter('auth_429');
 export const systemErrorRate = new Rate('system_error_rate');
 export const businessLatency = new Trend('business_latency', true);
 export const authErrorRate = new Rate('auth_error_rate');
 export const businessRequests = new Counter('business_requests');
 export const successfulRequests = new Counter('successful_requests');
 export const expiredAccessRetries = new Counter('expired_access_retries');
-const credentials = __ENV.CLIENTS_FILE ? JSON.parse(open(__ENV.CLIENTS_FILE)) : [];
 
-function encodeForm(values) {
-  return Object.keys(values)
-    .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(values[key])}`)
-    .join('&');
-}
-
-function tokenParams() {
+function brokerParams(stale) {
   return {
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: stale ? { 'X-Stale-Token': stale } : {},
     timeout: HTTP_TIMEOUT,
-    tags: { name: 'oauth_token', kind: 'auth' },
+    tags: { name: 'token_broker', kind: 'auth' },
   };
 }
 
-function updateToken(session, response) {
-  if (response.status !== 200) {
-    throw new Error(`token request failed with status ${response.status}`);
-  }
-  const body = response.json();
-  if (!body.access_token || !body.refresh_token || !body.expires_in) {
-    throw new Error('token response is incomplete');
-  }
-  session.accessToken = body.access_token;
-  session.refreshToken = body.refresh_token;
-  session.expiresAt = Date.now() + Number(body.expires_in) * 1000;
-  const refreshWindow = Math.min(5000, Math.max(0, session.expiresAt - Date.now() - 5000));
-  session.refreshAt = session.expiresAt - 5000 - Math.random() * refreshWindow;
-  return session.accessToken;
-}
-
 export class TokenSession {
-  constructor() {
-    this.clientID = __ENV.FIELD_CLI_CLIENT_ID || __ENV.CLIENT_ID || 'field-team';
-    this.clientSecret = __ENV.FIELD_CLI_CLIENT_SECRET || __ENV.CLIENT_SECRET || '';
-    if (!this.clientSecret) {
-      const credential = credentials.find((entry) => entry.client_id === this.clientID);
-      this.clientSecret = credential ? credential.client_secret : '';
-    }
+  constructor(clientID) {
+    this.clientID = clientID || __ENV.CLIENT_ID || 'field-team';
     this.accessToken = '';
-    this.refreshToken = '';
-    this.expiresAt = 0;
     this.refreshAt = 0;
   }
 
   token() {
-    if (!this.clientSecret) {
-      throw new Error('FIELD_CLI_CLIENT_SECRET is required');
-    }
     if (this.accessToken && Date.now() < this.refreshAt) {
       return this.accessToken;
     }
-
-    if (this.refreshToken) {
-      const response = this.exchange({ grant_type: 'refresh_token', refresh_token: this.refreshToken });
-      if (response.status === 200) {
-        return updateToken(this, response);
-      }
-      if (response.status !== 400) {
-        throw new Error(`token refresh failed with status ${response.status}`);
-      }
-      this.accessToken = '';
-      this.refreshToken = '';
-    }
-
-    const response = this.exchange({
-      grant_type: 'client_credentials',
-      client_id: this.clientID,
-      client_secret: this.clientSecret,
-    });
-    return updateToken(this, response);
+    return this.fetch('');
   }
 
-  exchange(values) {
+  // Reports the rejected token, so the broker renews once however many users saw the 401.
+  renew() {
+    return this.fetch(this.accessToken);
+  }
+
+  fetch(stale) {
+    const url = `${TOKEN_BROKER_URL}/token/${encodeURIComponent(this.clientID)}`;
     let response;
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      response = http.post(`${AUTH_URL}/oauth/token`, encodeForm(values), tokenParams());
-      if (response.status !== 429) {
-        authErrorRate.add(response.status !== 200, { kind: 'auth' });
-        return response;
+    for (let attempt = 0; attempt < BROKER_ATTEMPTS; attempt += 1) {
+      response = http.get(url, brokerParams(stale));
+      if (response.status === 200) {
+        break;
       }
-      auth429.add(1);
-      if (attempt < 3) {
-        sleep(1);
-      }
+      sleep(1);
     }
-    authErrorRate.add(1, { kind: 'auth' });
-    return response;
-  }
-
-  invalidate() {
-    this.accessToken = '';
-    this.expiresAt = 0;
-    this.refreshAt = 0;
+    authErrorRate.add(response.status !== 200, { kind: 'auth' });
+    if (response.status !== 200) {
+      throw new Error(`token broker answered ${response.status} for ${this.clientID}`);
+    }
+    const body = response.json();
+    this.accessToken = body.access_token;
+    const spread = (body.expires_at - body.refresh_at) * RENEW_SPREAD_SHARE;
+    this.refreshAt = body.refresh_at + Math.random() * spread;
+    return this.accessToken;
   }
 
   request(method, path, params = {}) {
@@ -132,8 +89,7 @@ export class TokenSession {
         return response;
       }
       expiredAccessRetries.add(1);
-      this.invalidate();
-      token = this.token();
+      token = this.renew();
     }
     return response;
   }

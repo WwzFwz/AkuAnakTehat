@@ -13,6 +13,11 @@ import subprocess
 import sys
 import time
 
+try:
+    from . import token_broker
+except ImportError:
+    import token_broker
+
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "docs/evidence/integration/load"
 NATIVE_K6 = os.environ.get("K6_BINARY")
@@ -114,8 +119,7 @@ def native_environment(overrides):
         if line and not line.startswith("#") and "=" in line:
             key, value = line.split("=", 1)
             process_env[key] = value
-    process_env.update(API_URL="http://127.0.0.1:8080", AUTH_URL="http://127.0.0.1:8090",
-                       PVMBG_URL="http://127.0.0.1:8082", CLIENTS_FILE=str(ROOT / "env/demo-clients.json"))
+    process_env.update(API_URL="http://127.0.0.1:8080", PVMBG_URL="http://127.0.0.1:8082")
     return apply_overrides(process_env, overrides)
 
 
@@ -202,9 +206,11 @@ def main():
     try:
         docker("-f", "docker-compose.yml", "-f", str(override), "up", "-d", "--no-deps", "--wait", "--wait-timeout", "90", "pvmbg-mock")
         time.sleep(10)
-        run("seismic-only")
-        run("sustained", connections=not args.skip_connection_check)
-        run("outage")
+        with token_broker.running("http://127.0.0.1:8090", ROOT / "env/demo-clients.json") as broker:
+            run("seismic-only")
+            run("sustained", connections=not args.skip_connection_check)
+            run("outage")
+        (RESULTS / "token-broker.json").write_text(json.dumps(broker.counts) + "\n", encoding="utf-8")
     finally:
         docker("up", "-d", "--no-deps", "--wait", "--wait-timeout", "90", "pvmbg-mock")
 

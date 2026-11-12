@@ -11,9 +11,10 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 | File | Tanggung jawab |
 | --- | --- |
 | `seismic-only.js` | Dua skenario seismic/volcanic berjalan bersamaan; p95 request seismic sukses <300 ms. |
-| `sustained.js` | Default 50 VU selama 90 s dengan sesi token per VU. |
+| `sustained.js` | Default 50 VU selama 90 s dengan token dari broker. |
 | `outage.js` | Aktifkan outage PVMBG, verifikasi seismic tetap tersedia dengan BMKG sehat, ukur volcanic stale/unavailable, lalu verifikasi pemulihan. |
-| `auth.js` | Helper token per VU, refresh serial, retry satu kali setelah 401, dan metrik error. |
+| `auth.js` | Mengambil token dari `token_broker.py`, meminta token baru sekali setelah 401, dan metrik error. |
+| `token_broker.py` | Memegang satu token per klien untuk semua VU, login sekali, dan refresh di separuh umur token. Secret klien hanya ada di sini. |
 | `run.py` | Runner Compose k6 0.57.0; PVMBG 3s, hasil JSON/text, dan pengukuran koneksi TCP nyata. |
 
 ## Kontrak dan alur
@@ -28,7 +29,7 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 ## Aturan penting
 
 - Dokumentasikan VU, koneksi, pola request, durasi, mesin, dan versi tooling; jangan menganggap VU selalu identik dengan koneksi aktif.
-- Jangan berbagi satu refresh token yang dirotasi paralel antarVU.
+- Token dibagi antar VU lewat `token_broker.py`, karena Auth Service hanya menerima 20 request token per detik. Hanya broker yang merotasi refresh token, satu per satu, sehingga keluarga token tidak dicabut karena refresh bersamaan.
 - Pisahkan login/refresh dan expected401 skenario expiry dari metrik request bisnis.
 - Cache off menjadi baseline; cache on diuji hanya jika fitur tambahan sudah ada.
 
@@ -64,19 +65,20 @@ selama >=60s; jumlah VU saja tidak dianggap bukti jumlah koneksi. Semua koneksi
 tidak selalu memiliki request aktif pada saat bersamaan. Ini load model closed
 loop, bukan jaminan kapasitas untuk arrival rate arbitrer.
 
-Pastikan Compose aktif dan sediakan secret lokal tanpa menuliskannya ke output:
+Untuk menjalankan k6 sendiri tanpa runner, nyalakan broker token di terminal lain.
+Broker membaca secret dari `env/demo-clients.json` dan hanya mendengar di
+`127.0.0.1:8099`. Hentikan dengan Ctrl+C, lalu jumlah login, refresh, dan 429 dari
+Auth Service tercetak:
+
+```powershell
+py scripts/loadtest/token_broker.py --auth-url http://127.0.0.1:8090
+```
+
+Lalu, dari root repository:
 
 ```powershell
 $demo = Get-Content -Raw .\env\demo.env | ConvertFrom-StringData
-$clients = Get-Content -Raw .\env\demo-clients.json | ConvertFrom-Json
-$env:FIELD_CLI_CLIENT_ID = "field-team"
-$env:FIELD_CLI_CLIENT_SECRET = ($clients | Where-Object client_id -eq "field-team").client_secret
 $env:PVMBG_ADMIN_KEY = $demo.PVMBG_ADMIN_KEY
-```
-
-Run from the repository root:
-
-```powershell
 k6 run .\scripts\loadtest\seismic-only.js
 k6 run .\scripts\loadtest\sustained.js
 k6 run .\scripts\loadtest\outage.js
@@ -121,7 +123,8 @@ PVMBG delay, start the mock with `PVMBG_DELAY_MIN=3s` and
 The scripts report p50/p95/p99 through k6 Trend metrics. HTTP `429` responses
 are counted as `controlled_429` and excluded from both numerator and denominator
 of `system_error_rate`. Authentication has its own `auth_error_rate`.
-Authentication throttling is reported separately as `auth_429`.
+Authentication throttling happens in the broker and is written to `token-broker.json`
+as `auth_429`, next to the number of logins and refreshes.
 `business_requests` counts logical business responses, `successful_requests`
 counts HTTP 200, and `business_latency` measures only HTTP 200; quick rejections
 cannot improve its percentiles. HTTP totals still include auth, retries and control
