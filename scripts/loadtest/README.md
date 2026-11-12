@@ -15,7 +15,7 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 | `outage.js` | Aktifkan outage PVMBG, verifikasi seismic tetap tersedia dengan BMKG sehat, ukur volcanic stale/unavailable, lalu verifikasi pemulihan. |
 | `auth.js` | Mengambil token dari `token_broker.py`, meminta token baru sekali setelah 401, dan metrik error. |
 | `token_broker.py` | Memegang satu token per klien untuk semua VU, login sekali, dan refresh di separuh umur token. Secret klien hanya ada di sini. |
-| `run.py` | Runner Compose k6 0.57.0; PVMBG 3s, hasil JSON/text, dan pengukuran koneksi TCP nyata. |
+| `run.py` | Runner k6 native ke cluster: PVMBG 3 s lewat kubectl, broker token, hasil JSON dan teks, serta jumlah koneksi dari mesin k6. |
 
 ## Kontrak dan alur
 
@@ -24,7 +24,7 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 
 ## Dependensi
 
-- Client-api dan auth-service yang sudah berjalan; tidak mengakses database langsung.
+- Cluster dengan Client API, Auth Service, dan PVMBG Mock yang berjalan, `kubectl`, dan k6 native. Tidak mengakses database langsung.
 
 ## Aturan penting
 
@@ -35,97 +35,99 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 
 ## Menjalankan
 
-Cara yang dapat diulang dari root dengan stack aktif: `py scripts/loadtest/run.py`
-(Windows) atau `make load-check` (POSIX, Python 3). Tidak perlu memasang k6 pada
-host. Runner memakai image `grafana/k6:0.57.0`, membaca kredensial lokal yang
-diabaikan Git, dan menyimpan output/summary. PVMBG dibuat ulang sementara dengan
-delay tepat 3s lalu konfigurasi awalnya dipulihkan. Jalankan terpisah dari suite
-lain karena skenario outage mengubah keadaan mock.
+k6 berjalan native di mesin di luar cluster, tidak di dalam pod atau container. k6 di
+container pernah menghasilkan durasi negatif pada M1, dan runner tetap menolak hasil
+seperti itu. Pasang k6 dari rilis resmi, lalu set `K6_BINARY` bila `k6` tidak ada di
+`PATH`. `kubectl` harus sudah mengarah ke cluster.
 
-Runner menolak hasil dengan durasi HTTP negatif. Bila lingkungan container
-menghasilkan anomali timer, jangan memakai angka tersebut sebagai bukti latency.
-Untuk menjalankan k6 native pada host yang sama, pasang k6 0.57.0 dari rilis resmi
-dan set `K6_BINARY` ke path executable (misalnya `$env:K6_BINARY = 'C:\tools\k6.exe'`),
-lalu jalankan runner yang sama. Target HTTP memakai port loopback stack Docker;
-sampling koneksi dan override delay tetap identik. Versi aktual dicatat pada
-`environment.txt`; secret diteruskan melalui environment/file lokal, bukan argumen.
-
-Gunakan direktori keluaran baru untuk menjaga bukti yang telah dirujuk laporan:
+Dari root repository:
 
 ```powershell
-py scripts/loadtest/run.py --output docs/evidence/demo-local/load
+$env:API_URL = 'http://192.168.56.11:30080'
+py scripts/loadtest/run.py --output docs/evidence/m2-<tanggal>/load
 ```
 
-Opsi ini berlaku untuk k6 native dan container. Tanpa `--output`, lokasi lama
-`docs/evidence/integration/load/` tetap dipakai dan berkas dengan nama sama diperbarui.
+`API_URL` adalah titik masuk Traefik. Client API (`/v1`) dan Auth Service
+(`/oauth/token`) dicapai lewat alamat yang sama. Runner berurutan:
+
+1. Menulis versi k6, versi kubectl, daftar node, dan `API_URL` ke `environment.txt`.
+2. Membaca delay PVMBG saat ini, mengubahnya menjadi tepat 3 s dengan `kubectl set env`,
+   lalu menunggu rollout dan 10 s supaya Aggregator sempat polling. Delay lama dipulihkan
+   di akhir, juga bila run gagal. Mock mulai ulang, jadi data di memorinya hilang.
+3. Membuka admin PVMBG di `127.0.0.1:18082` lewat `kubectl port-forward`, karena Traefik
+   tidak meneruskan rute admin. Cluster memakai `ADMIN_KEY_REQUIRED=false`, jadi
+   `PVMBG_ADMIN_KEY` tidak perlu diisi.
+4. Menyalakan broker token, lalu menjalankan `seismic-only`, `sustained`, dan `outage`.
+5. Menulis jumlah login, refresh, dan 429 dari Auth Service ke `token-broker.json`.
+
+Gunakan direktori keluaran baru untuk menjaga bukti yang sudah dirujuk laporan. Namespace
+bawaannya `sistem-informasi-kebencanaan-bnpb`, dan bisa diganti lewat `KUBE_NAMESPACE`.
 
 Hanya masa tahan yang dihitung sebagai periode sustained P2.6. Masa naik ada supaya
-broker token dan Client API tidak menerima 10.000 koneksi baru dalam satu detik. Batas
-waktu runner untuk sustained adalah `RAMP` ditambah `DURATION` ditambah margin 60 s.
+broker token dan Client API tidak menerima 10.000 koneksi baru dalam satu detik.
 
 Pada uji lokal dengan k6 v1.4.2 native di Windows, 10.000 VU memakai sekitar 3,3 sampai
 4,1 GB memori k6. Sisakan memori sebesar itu di mesin k6, di luar VM cluster.
 
-Untuk sustained, runner menghitung koneksi TCP ESTABLISHED ke port 8080 melalui
-`/proc/net/tcp{,6}` tiap sekitar 1s. Minimal 50 koneksi harus teramati terus-menerus
-selama >=60s; jumlah VU saja tidak dianggap bukti jumlah koneksi. Semua koneksi
-tidak selalu memiliki request aktif pada saat bersamaan. Ini load model closed
-loop, bukan jaminan kapasitas untuk arrival rate arbitrer.
+### Jumlah koneksi
 
-Untuk menjalankan k6 sendiri tanpa runner, nyalakan broker token di terminal lain.
-Broker membaca secret dari `env/demo-clients.json` dan hanya mendengar di
-`127.0.0.1:8099`. Hentikan dengan Ctrl+C, lalu jumlah login, refresh, dan 429 dari
-Auth Service tercetak:
+Selama sustained, runner membaca `netstat -an` di mesin k6 tiap sekitar 1 s dan menghitung
+koneksi ESTABLISHED ke alamat dan port `API_URL`. Hasilnya ada di `connections.json`.
+Minimal 50 koneksi harus teramati terus-menerus selama 60 s atau lebih, karena jumlah VU
+saja tidak dianggap bukti jumlah koneksi.
+
+Koneksi dihitung di mesin k6, bukan di pod. Dari luar cluster koneksi k6 berakhir di
+Traefik, sehingga pod Client API tidak pernah melihatnya. Angka ini adalah koneksi dari
+generator beban ke titik masuk, dan tidak semua koneksi selalu membawa request aktif. Ini
+load model closed loop, bukan jaminan kapasitas untuk arrival rate sembarang.
+
+### Override dan batas waktu
+
+`VUS`, `RAMP`, `DURATION`, `SLEEP`, `OUTAGE_SECONDS`, `RECOVERY_SECONDS`, `OUTAGE_VUS`,
+`RECOVERY_VUS`, dan `K6_HTTP_TIMEOUT` diteruskan ke k6 lewat environment. Secret klien
+tidak pernah diteruskan, karena hanya broker yang membacanya.
+
+Batas waktu runner paling sedikit 240 s, dan bertambah menjadi durasi skenario ditambah
+margin 60 s. Untuk sustained durasinya `RAMP` ditambah `DURATION`. Untuk outage durasinya
+`OUTAGE_SECONDS` ditambah `RECOVERY_SECONDS` ditambah 2 s. `K6_RUNNER_TIMEOUT`, misalnya
+`15m`, memilih batas sendiri. Nilai yang lebih pendek dari durasi ditambah margin ditolak
+sebelum runner menulis bukti atau mengubah cluster.
+
+Contoh uji asap singkat:
 
 ```powershell
-py scripts/loadtest/token_broker.py --auth-url http://127.0.0.1:8090
+$env:VUS = '5'
+$env:RAMP = '5s'
+$env:DURATION = '10s'
+$env:OUTAGE_VUS = '1'
+$env:RECOVERY_VUS = '1'
+py scripts/loadtest/run.py --output docs/evidence/loadtest-smoke --skip-connection-check
+```
+
+`--skip-connection-check` hanya untuk uji asap. Jangan dipakai untuk bukti P2, karena
+syarat 50 koneksi tidak diukur. Hapus override sementara sebelum run normal.
+
+### k6 tanpa runner
+
+Nyalakan broker token di terminal lain. Broker membaca secret dari `env/demo-clients.json`
+dan hanya mendengar di `127.0.0.1:8099`. Hentikan dengan Ctrl+C, lalu jumlah login,
+refresh, dan 429 dari Auth Service tercetak:
+
+```powershell
+py scripts/loadtest/token_broker.py --auth-url http://192.168.56.11:30080
 ```
 
 Lalu, dari root repository:
 
 ```powershell
-$demo = Get-Content -Raw .\env\demo.env | ConvertFrom-StringData
-$env:PVMBG_ADMIN_KEY = $demo.PVMBG_ADMIN_KEY
-k6 run .\scripts\loadtest\seismic-only.js
+$env:API_URL = 'http://192.168.56.11:30080'
 k6 run .\scripts\loadtest\sustained.js
-k6 run .\scripts\loadtest\outage.js
 ```
 
-Override `VUS`, `RAMP`, `DURATION`, `SLEEP`, `OUTAGE_SECONDS`, `RECOVERY_SECONDS`,
-`OUTAGE_VUS`, `RECOVERY_VUS`, and `K6_HTTP_TIMEOUT` through the environment when
-needed. The runner forwards only this allowlist to both native k6 and the Docker
-container; arbitrary environment variables, especially credentials, are not
-forwarded as scenario options.
+`outage.js` juga membutuhkan `PVMBG_URL`, misalnya lewat
+`kubectl port-forward svc/pvmbg-mock 18082:8082`.
 
-The runner deadline is dynamic. It remains at least 240 seconds for the default
-scenarios and grows to the selected scenario duration plus a 60-second margin.
-The outage deadline includes both `OUTAGE_SECONDS` and `RECOVERY_SECONDS`. Set
-`K6_RUNNER_TIMEOUT` with a k6 duration such as `15m` to choose an explicit
-deadline for a special run. The explicit deadline must cover the scenario and
-the 60-second margin; shorter values are rejected before writing evidence or
-changing the mock. For outage, the calculation also includes the two-second
-offset before recovery starts. A `duration` argument passed directly to `run()`
-takes precedence over `DURATION` for both k6 and the runner deadline.
-
-Example short smoke configuration:
-
-```powershell
-$env:VUS = '1'
-$env:DURATION = '5s'
-$env:SLEEP = '0.2'
-$env:OUTAGE_SECONDS = '20'
-$env:RECOVERY_SECONDS = '30'
-$env:OUTAGE_VUS = '1'
-$env:RECOVERY_VUS = '1'
-$env:K6_RUNNER_TIMEOUT = '2m'
-py scripts/loadtest/run.py --output docs/evidence/loadtest-smoke --skip-connection-check
-```
-
-`--skip-connection-check` is only for short smoke runs. Do not use it for final
-P2 evidence because the sustained 50-TCP requirement is then not measured.
-Remove temporary overrides before a normal run. For a deterministic three-second
-PVMBG delay, start the mock with `PVMBG_DELAY_MIN=3s` and
-`PVMBG_DELAY_MAX=3s` before running `seismic-only.js`.
+### Metrik
 
 The scripts report p50/p95/p99 through k6 Trend metrics. HTTP `429` responses
 are counted as `controlled_429` and excluded from both numerator and denominator
@@ -144,7 +146,7 @@ Metric semantics follow the [k6 metrics documentation](https://grafana.com/docs/
 
 ## Langkah implementasi dan verifikasi
 
-- Verifikasi forwarding override dan perhitungan deadline tanpa Docker:
+- Verifikasi override, batas waktu, penghitung koneksi, dan broker tanpa cluster:
 
   ```powershell
   py -m unittest discover -s scripts/loadtest -p "test_*.py" -v

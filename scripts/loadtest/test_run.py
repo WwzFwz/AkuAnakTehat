@@ -28,28 +28,82 @@ class RunnerConfigurationTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"DURATION": "60s"}, clear=True):
             self.assertEqual(run.scenario_overrides("5s")["DURATION"], "5s")
 
-    def test_docker_command_forwards_only_scenario_overrides(self):
-        with mock.patch.object(run, "RESULTS", Path("C:/repo/docs/evidence/load")):
-            command = run.docker_command(
-                "outage",
-                {"DURATION": "5s", "OUTAGE_SECONDS": "2", "VUS": "1"},
-            )
-
-        self.assertIn("DURATION=5s", command)
-        self.assertIn("OUTAGE_SECONDS=2", command)
-        self.assertIn("VUS=1", command)
-        self.assertNotIn("CLIENT_SECRET=must-not-be-forwarded", command)
-        self.assertEqual(command[-1], "/scripts/outage.js")
-
-    def test_native_environment_applies_overrides_after_demo_env(self):
-        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
-            run.Path, "read_text", return_value="DURATION=90s\nVUS=10\n"
-        ):
-            environment = run.native_environment({"DURATION": "5s", "VUS": "2"})
+    def test_k6_environment_applies_overrides_after_the_process_environment(self):
+        with mock.patch.dict(os.environ, {"API_URL": "http://10.0.0.5:30080/", "DURATION": "90s"}, clear=True):
+            environment = run.k6_environment({"DURATION": "5s", "VUS": "2"})
 
         self.assertEqual(environment["DURATION"], "5s")
         self.assertEqual(environment["VUS"], "2")
-        self.assertEqual(environment["API_URL"], "http://127.0.0.1:8080")
+        self.assertEqual(environment["API_URL"], "http://10.0.0.5:30080")
+        self.assertEqual(environment["PVMBG_URL"], "http://127.0.0.1:18082")
+
+    def test_k6_environment_carries_no_client_secret_file(self):
+        with mock.patch.dict(os.environ, {"API_URL": "http://10.0.0.5:30080"}, clear=True):
+            environment = run.k6_environment({})
+
+        self.assertNotIn("CLIENTS_FILE", environment)
+
+    def test_missing_api_url_is_rejected(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "API_URL"):
+                run.api_url()
+
+
+class ConnectionCountTests(unittest.TestCase):
+    def test_windows_netstat_counts_connections_to_the_entry_point(self):
+        output = (
+            "Active Connections\n\n"
+            "  Proto  Local Address          Foreign Address        State\n"
+            "  TCP    192.168.56.1:50001     192.168.56.11:30080    ESTABLISHED\n"
+            "  TCP    192.168.56.1:50002     192.168.56.11:30080    ESTABLISHED\n"
+            "  TCP    192.168.56.1:50003     192.168.56.11:30080    TIME_WAIT\n"
+            "  TCP    192.168.56.1:50004     192.168.56.12:30080    ESTABLISHED\n"
+            "  TCP    127.0.0.1:50005        127.0.0.1:8099         ESTABLISHED\n"
+        )
+
+        self.assertEqual(run.count_established(output, ("192.168.56.11", 30080)), 2)
+
+    def test_linux_netstat_counts_connections_to_the_entry_point(self):
+        output = (
+            "tcp        0      0 10.0.0.2:41000          10.0.0.11:30080         ESTABLISHED\n"
+            "tcp        0      0 10.0.0.2:41001          10.0.0.11:300800        ESTABLISHED\n"
+            "tcp6       0      0 10.0.0.2:41002          10.0.0.11:30080         CLOSE_WAIT\n"
+        )
+
+        self.assertEqual(run.count_established(output, ("10.0.0.11", 30080)), 1)
+
+    def test_macos_netstat_writes_the_port_after_a_dot(self):
+        output = "tcp4       0      0  10.0.0.2.41000         10.0.0.11.30080        ESTABLISHED\n"
+
+        self.assertEqual(run.count_established(output, ("10.0.0.11", 30080)), 1)
+
+    def test_longest_connected_stretch_restarts_after_a_drop(self):
+        samples = [
+            {"elapsed_seconds": 0, "established_api_connections": 60},
+            {"elapsed_seconds": 30, "established_api_connections": 60},
+            {"elapsed_seconds": 31, "established_api_connections": 10},
+            {"elapsed_seconds": 32, "established_api_connections": 55},
+            {"elapsed_seconds": 72, "established_api_connections": 50},
+        ]
+
+        self.assertEqual(run.longest_connected(samples, 50), 40)
+
+    def test_short_stretch_fails_the_connection_check(self):
+        samples = [{"elapsed_seconds": 0, "established_api_connections": 80},
+                   {"elapsed_seconds": 59, "established_api_connections": 80}]
+
+        with self.assertRaisesRegex(RuntimeError, "sustained only 59.00s"):
+            run.check_connections(samples)
+
+
+class KubectlEnvTests(unittest.TestCase):
+    def test_env_values_reads_only_the_named_variables(self):
+        listing = "# deployments/pvmbg-mock, container pvmbg-mock\nHTTP_ADDR=:8082\nPVMBG_DELAY_MIN=500ms\n" \
+                  "PVMBG_DELAY_MAX=3s\n"
+
+        values = run.env_values(listing, ("PVMBG_DELAY_MIN", "PVMBG_DELAY_MAX"))
+
+        self.assertEqual(values, {"PVMBG_DELAY_MIN": "500ms", "PVMBG_DELAY_MAX": "3s"})
 
 
 class RunnerTimeoutTests(unittest.TestCase):
@@ -126,8 +180,7 @@ class RunnerTimeoutTests(unittest.TestCase):
 class RunnerExecutionTests(unittest.TestCase):
     def test_long_duration_argument_does_not_stop_at_old_deadline(self):
         # Simulate a process still running at 300s, then completing successfully.
-        with mock.patch.dict(os.environ, {"DURATION": "5s"}, clear=True), \
-                mock.patch.object(run, "NATIVE_K6", None), \
+        with mock.patch.dict(os.environ, {"DURATION": "5s", "API_URL": "http://10.0.0.5:30080"}, clear=True), \
                 mock.patch.object(run.subprocess, "Popen") as popen, \
                 mock.patch.object(run.time, "monotonic", side_effect=[0, 300]), \
                 mock.patch.object(run.time, "sleep"), \
@@ -137,7 +190,7 @@ class RunnerExecutionTests(unittest.TestCase):
             popen.return_value.poll.side_effect = [None, 0, 0]
             popen.return_value.returncode = 0
             run.run("sustained", duration="10m")
-            self.assertIn("DURATION=10m", popen.call_args.args[0])
+            self.assertEqual(popen.call_args.kwargs["env"]["DURATION"], "10m")
             popen.return_value.terminate.assert_not_called()
 
     def test_invalid_deadline_fails_before_starting_process(self):
@@ -151,14 +204,23 @@ class RunnerExecutionTests(unittest.TestCase):
 
     def test_main_validates_all_scenarios_before_side_effects(self):
         # 120s fits seismic but cannot cover sustained's 60s ramp, 120s hold, and 60s margin.
-        with mock.patch.dict(os.environ, {"K6_RUNNER_TIMEOUT": "120s"}, clear=True), \
+        with mock.patch.dict(os.environ, {"K6_RUNNER_TIMEOUT": "120s", "API_URL": "http://10.0.0.5:30080"},
+                             clear=True), \
                 mock.patch.object(run.sys, "argv", ["run.py"]), \
-                mock.patch.object(run, "docker") as docker, \
                 mock.patch.object(run.subprocess, "run") as process, \
                 mock.patch.object(Path, "mkdir") as mkdir:
             with self.assertRaisesRegex(RuntimeError, "sustained.*at least 240s"):
                 run.main()
-            docker.assert_not_called()
+            process.assert_not_called()
+            mkdir.assert_not_called()
+
+    def test_main_rejects_a_missing_entry_point_before_side_effects(self):
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(run.sys, "argv", ["run.py"]), \
+                mock.patch.object(run.subprocess, "run") as process, \
+                mock.patch.object(Path, "mkdir") as mkdir:
+            with self.assertRaisesRegex(RuntimeError, "API_URL"):
+                run.main()
             process.assert_not_called()
             mkdir.assert_not_called()
 

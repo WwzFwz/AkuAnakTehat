@@ -122,18 +122,17 @@ export function sourceStatus(body, source) {
 }
 
 export function requestOutage(enabled, mode = 'error') {
+  // The cluster runs the mocks with ADMIN_KEY_REQUIRED=false, so the key is optional.
   const adminKey = __ENV.PVMBG_ADMIN_KEY || '';
-  if (!adminKey) {
-    throw new Error('PVMBG_ADMIN_KEY is required for the outage scenario');
+  const headers = { 'Content-Type': 'application/json' };
+  if (adminKey) {
+    headers['X-Admin-Key'] = adminKey;
   }
   const response = http.post(
     `${PVMBG_URL}/admin/outage`,
     JSON.stringify({ enabled, mode }),
     {
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Admin-Key': adminKey,
-      },
+      headers,
       timeout: HTTP_TIMEOUT,
       tags: { name: 'pvmbg_admin_outage', kind: 'control' },
     },
