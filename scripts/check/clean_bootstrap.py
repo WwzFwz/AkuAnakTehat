@@ -58,7 +58,7 @@ def main():
     env = os.environ.copy()
     env.update(GOWORK="off", GOTOOLCHAIN="local", GOTELEMETRY="off", COMPOSE_PROJECT_NAME=project)
     compose = ["docker", "compose", "-p", project, "-f", str(checkout / "docker-compose.yml"), "--profile", "demo"]
-    primary = ["docker", "compose", "-p", "bnpb-m1", "--profile", "demo"]
+    primary = ["docker", "compose", "-p", "bnpb-m2", "--profile", "demo"]
     result = {"started_at": datetime.now(timezone.utc).isoformat(), "revision": revision,
               "project": project, "checkout": str(checkout.relative_to(ROOT)),
               "original_volumes_before": original, "isolated_volumes_before": {}, "bootstrap_passed": False}
@@ -89,13 +89,17 @@ def main():
             subprocess.run([*compose, "up", "-d", "--build", "--wait", "--wait-timeout", "240"],
                            cwd=checkout, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=600)
         result["isolated_volumes_created"] = volumes(project)
-        assert len(result["isolated_volumes_created"]) == 6
-        migration = capture([*compose, "exec", "-T", "canonical-db", "sh", "-ec",
-                             'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT version, dirty FROM schema_migrations"'],
-                            cwd=checkout, env=env)
-        version, dirty = migration.split("|")
-        assert int(version) > 0 and dirty == "f"
-        result["migration_version"] = int(version)
+        assert len(result["isolated_volumes_created"]) == len(config["volumes"])
+        versions = set()
+        for shard in ("pg-shard-1", "pg-shard-2", "pg-shard-3"):
+            migration = capture([*compose, "exec", "-T", shard, "sh", "-ec",
+                                 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT version, dirty FROM schema_migrations"'],
+                                cwd=checkout, env=env)
+            version, dirty = migration.split("|")
+            assert int(version) > 0 and dirty == "f", (shard, migration)
+            versions.add(int(version))
+        assert len(versions) == 1, versions
+        result["migration_version"] = versions.pop()
         result["migration_dirty"] = False
         spec = importlib.util.spec_from_file_location("fresh_demo", checkout / "scripts/demo/demo.py")
         demo = importlib.util.module_from_spec(spec)

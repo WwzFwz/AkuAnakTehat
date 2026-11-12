@@ -190,7 +190,7 @@ def main():
         return 0 if code == 200 else 1
     elif args.command == "restore":
         compose("--profile", "demo", "up", "-d", "--no-deps", "--wait", "--wait-timeout", "180",
-                "canonical-db", "auth-store", "kafka", "bmkg-mock", "pvmbg-mock", "aggregator",
+                "pg-shard-1", "pg-shard-2", "pg-shard-3", "auth-store", "kafka", "bmkg-mock", "pvmbg-mock", "aggregator",
                 "auth-service", "client-api", "dashboard-updater", "notifier", "pemda-portal")
         admin("outage", {"enabled": False, "mode": "error"})
         emit(admin("schema-version", {"version": 1}))
