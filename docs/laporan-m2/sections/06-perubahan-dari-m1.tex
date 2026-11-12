@@ -29,7 +29,7 @@ Kafka satu broker dengan satu partisi & Diubah & Tiga broker dengan \en{replicat
 Redis tanpa penempatan khusus & Diubah & Satu Redis dikunci di node-a & Lebih hemat daripada Sentinel, dan node-a bukan sasaran wajib skenario mati\\
 Tabel \en{quarantine} & Diubah & Tabel \texttt{unprocessed} dengan payload BYTEA, status, dan jumlah percobaan & P3 menuntut pesan tersimpan utuh dan bisa diproses ulang\\
 \en{Circuit breaker} dengan jeda tetap 10 detik & Diubah & Jeda buka 5 detik yang berlipat sampai 60 detik dengan \en{jitter} 20\%, lalu \en{half-open} dengan satu \en{probe} & Permintaan ke Sensor Pantai tidak boleh melonjak selama sensor sakit maupun saat sensor pulih\\
-\en{Token bucket} per identitas & Diubah & Ditambah kelas prioritas dan slot cadangan & Media harus ditolak lebih dulu daripada Tim Lapangan\\
+\en{Token bucket} per identitas & Diubah & Tetap ada, ditambah kelas prioritas dari \en{subject} token dan 20 slot cadangan per instance yang tidak bisa dipakai Media & Media harus ditolak lebih dulu daripada Tim Lapangan saat kapasitas penuh\\
 Notifier berupa log & Diubah & SSE dari Notifier dengan tanda terima dan jalur prioritas & Nol event kritis hilang harus bisa dibuktikan\\
 Semua klien hanya membaca & Diubah & Tim Lapangan punya \texttt{POST /field-reports} & Kontrak baru pada M2\\
 Verifikasi JWT tanpa toleransi jam & Diubah & \en{Leeway} 60 detik dan \en{refresh} setelah 401 & Skenario jam bergeser kini sengaja diuji\\
@@ -42,4 +42,3 @@ Respons rusak menggagalkan satu \en{fetch} & Dibatalkan & Respons dipilah per re
 
 Ringkasnya, 9 keputusan dipertahankan, 16 diubah, dan 3 dibatalkan.
 
-\pending{Baris kelas prioritas Client API masih menunggu implementasi selesai, lalu disesuaikan dengan keadaan akhir sebelum laporan dikumpulkan.}

@@ -12,6 +12,38 @@ Kontrak observabilitas ditulis lebih dulu di \texttt{docs/api/metrics.md}, sehin
 
 Metrik khusus Aggregator antara lain \texttt{bnpb\_poll\_leader} untuk \en{leader} tiap sumber, \texttt{bnpb\_poll\_fenced\_total} untuk transaksi yang ditolak broker, \texttt{bnpb\_shard\_hazard\_rows} untuk sebaran data per shard, \texttt{bnpb\_query\_partial\_total} untuk jawaban yang belum lengkap, dan \texttt{bnpb\_unprocessed\_messages} untuk pesan gagal.
 
-\pending{Lengkapi dengan tangkapan layar \en{dashboard} Grafana, aturan \en{alert}, dan contoh \en{trace} Jaeger setelah bagian observabilitas selesai.}
+\subsection{Prometheus, Grafana, dan Jaeger}
+
+Ketiganya dipasang bersama sistem oleh \texttt{deploy.sh} dan dikunci di node-a, yang tidak dimatikan oleh skenario wajib, sehingga bukti tetap tersimpan ketika node lain hilang. Prometheus membaca semua pod yang beranotasi, lalu membaca kubelet dan cAdvisor tiap node lewat API server untuk pemakaian CPU, memori, dan disk per node. Retensinya 24 jam supaya muat dalam batas 256Mi. Grafana dibuka di port 30300 dengan dua \en{dashboard}. \en{Dashboard} Layanan BNPB memuat throughput, error rate, latensi p95, dan penolakan 429 per layanan. \en{Dashboard} Game Day memuat dalam satu layar SLO peringatan kritis beserta sisa \en{error budget}, salinan sehat per shard, \en{leader} per sumber, siklus yang dipagari, ketertinggalan \en{ingest} dan feed, pesan gagal, status \en{circuit breaker}, penolakan per kelas, dan \en{alert} yang sedang menyala. Jaeger menerima \en{trace} lewat OTLP di \texttt{jaeger-collector:4318} dan dibuka di port 30686.
+
+\coderef{deploy/base/observability/README.md}
+
+\subsection{\en{Alert} dan \en{runbook}}
+
+Prometheus mengevaluasi dua belas aturan \en{alert}. Setiap \en{alert} punya prioritas, yaitu P1 untuk ditangani sekarang, P2 untuk ditangani dalam beberapa menit, dan P3 untuk ditangani setelah latihan, serta satu \en{runbook} di \texttt{docs/runbook} yang menjelaskan cara menanganinya. Kelompok juga menyiapkan templat \en{post-mortem} tanpa menyalahkan orang.
+
+\begin{longtable}{P{0.34\linewidth}P{0.1\linewidth}P{0.46\linewidth}}
+\toprule
+\en{Alert} & Prioritas & Yang diawasi\\
+\midrule
+\endhead
+\texttt{CriticalAlertBudgetBurning} & P1 & Lebih dari 1\% peringatan kritis dalam 30 menit terakhir tiba lebih lambat dari 5 detik, sehingga \en{error budget} SLO terpakai\\
+\texttt{CriticalAlertsSlow} & P1 & p95 waktu kirim peringatan kritis di atas 5 detik\\
+\texttt{ShardUnavailable} & P1 & Kedua salinan sebuah shard tidak terjangkau\\
+\texttt{PollLeaderMissing} & P1 & Sebuah sumber tidak punya \en{leader}\\
+\texttt{AlertsUnconfirmed} & P2 & Ada peringatan yang belum mendapat tanda terima selama 2 menit\\
+\texttt{NoAlertListener} & P2 & Tidak ada perangkat Tim Lapangan yang tersambung\\
+\texttt{ShardSingleCopy} & P2 & Sebuah shard tinggal satu salinan\\
+\texttt{PollLeaderDuplicated} & P2 & Lebih dari satu instance mengaku \en{leader} sumber yang sama\\
+\texttt{UnprocessedMessagesRetrying} & P2 & Ada pesan berstatus \texttt{retrying} selama 10 menit\\
+\texttt{SensorBreakerOpen} & P2 & \en{Circuit breaker} Sensor Pantai terbuka selama 2 menit\\
+\texttt{UnprocessedMessagesParked} & P3 & Ada pesan yang menunggu penyesuaian skema\\
+\texttt{ScrapeTargetDown} & P3 & Prometheus tidak bisa membaca metrik sebuah pod\\
+\bottomrule
+\end{longtable}
+
+\coderef{deploy/base/observability/prometheus/alerts.yaml}
+
+\pending{Lampirkan tangkapan layar \en{dashboard} Game Day dan contoh \en{trace} Jaeger dari cluster tiga node.}
 
 \coderef{docs/api/metrics.md}
