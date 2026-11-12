@@ -24,6 +24,8 @@ export const expiredAccessRetries = new Counter('expired_access_retries');
 function brokerParams(stale) {
   return {
     headers: stale ? { 'X-Stale-Token': stale } : {},
+    // The token is in the body, also when a scenario discards response bodies.
+    responseType: 'text',
     timeout: HTTP_TIMEOUT,
     tags: { name: 'token_broker', kind: 'auth' },
   };

@@ -23,6 +23,7 @@ RESULTS = ROOT / "docs/evidence/integration/load"
 NATIVE_K6 = os.environ.get("K6_BINARY")
 K6_OVERRIDE_VARS = (
     "VUS",
+    "RAMP",
     "DURATION",
     "SLEEP",
     "OUTAGE_SECONDS",
@@ -31,7 +32,8 @@ K6_OVERRIDE_VARS = (
     "RECOVERY_VUS",
     "K6_HTTP_TIMEOUT",
 )
-DEFAULT_DURATIONS = {"seismic-only": "60s", "sustained": "90s"}
+DEFAULT_DURATIONS = {"seismic-only": "60s", "sustained": "120s"}
+DEFAULT_SUSTAINED_RAMP = "60s"
 DEFAULT_RUNNER_TIMEOUT_SECONDS = 240.0
 RUNNER_TIMEOUT_MARGIN_SECONDS = 60.0
 DURATION_PART = re.compile(r"(?P<value>\d+(?:\.\d+)?)(?P<unit>ms|s|m|h)")
@@ -87,7 +89,11 @@ def expected_duration(name, duration=None):
         # The restore and recovery scenarios start shortly after the outage.
         return seconds_environment("OUTAGE_SECONDS", 20) + seconds_environment("RECOVERY_SECONDS", 30) + 2
     selected = duration if duration is not None else os.environ.get("DURATION")
-    return parse_duration(selected or DEFAULT_DURATIONS[name])
+    hold = parse_duration(selected or DEFAULT_DURATIONS[name])
+    if name == "sustained":
+        # Users are added over RAMP before the hold starts.
+        return parse_duration(os.environ.get("RAMP") or DEFAULT_SUSTAINED_RAMP) + hold
+    return hold
 
 
 def runner_timeout(name, duration=None):

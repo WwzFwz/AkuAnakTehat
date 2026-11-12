@@ -58,16 +58,16 @@ class RunnerTimeoutTests(unittest.TestCase):
             with self.subTest(timeout=timeout), mock.patch.dict(
                 os.environ, {"DURATION": "5m", "K6_RUNNER_TIMEOUT": timeout}, clear=True
             ):
-                with self.assertRaisesRegex(RuntimeError, "at least 360s"):
+                with self.assertRaisesRegex(RuntimeError, "at least 420s"):
                     run.runner_timeout("sustained")
 
     def test_explicit_timeout_accepts_duration_plus_margin(self):
-        with mock.patch.dict(os.environ, {"DURATION": "5m", "K6_RUNNER_TIMEOUT": "6m"}, clear=True):
-            self.assertEqual(run.runner_timeout("sustained"), 360)
+        with mock.patch.dict(os.environ, {"DURATION": "5m", "K6_RUNNER_TIMEOUT": "7m"}, clear=True):
+            self.assertEqual(run.runner_timeout("sustained"), 420)
 
     def test_duration_argument_controls_deadline(self):
         with mock.patch.dict(os.environ, {"DURATION": "5s"}, clear=True):
-            self.assertEqual(run.runner_timeout("sustained", duration="10m"), 660)
+            self.assertEqual(run.runner_timeout("sustained", duration="10m"), 720)
 
     def test_outage_deadline_includes_recovery_offset_and_margin(self):
         with mock.patch.dict(os.environ, {"K6_RUNNER_TIMEOUT": "111s"}, clear=True):
@@ -95,7 +95,15 @@ class RunnerTimeoutTests(unittest.TestCase):
 
     def test_timeout_grows_with_duration_override(self):
         with mock.patch.dict(os.environ, {"DURATION": "5m"}, clear=True):
-            self.assertEqual(run.runner_timeout("sustained"), 360)
+            self.assertEqual(run.runner_timeout("sustained"), 420)
+
+    def test_sustained_deadline_includes_the_ramp(self):
+        with mock.patch.dict(os.environ, {"RAMP": "2m", "DURATION": "2m"}, clear=True):
+            self.assertEqual(run.runner_timeout("sustained"), 300)
+
+    def test_ramp_does_not_change_other_scenarios(self):
+        with mock.patch.dict(os.environ, {"RAMP": "10m", "DURATION": "5m"}, clear=True):
+            self.assertEqual(run.runner_timeout("seismic-only"), 360)
 
     def test_timeout_grows_for_long_outage(self):
         with mock.patch.dict(
@@ -142,13 +150,13 @@ class RunnerExecutionTests(unittest.TestCase):
             open_file.assert_not_called()
 
     def test_main_validates_all_scenarios_before_side_effects(self):
-        # 120s fits seismic but cannot cover sustained's 90s plus 60s margin.
+        # 120s fits seismic but cannot cover sustained's 60s ramp, 120s hold, and 60s margin.
         with mock.patch.dict(os.environ, {"K6_RUNNER_TIMEOUT": "120s"}, clear=True), \
                 mock.patch.object(run.sys, "argv", ["run.py"]), \
                 mock.patch.object(run, "docker") as docker, \
                 mock.patch.object(run.subprocess, "run") as process, \
                 mock.patch.object(Path, "mkdir") as mkdir:
-            with self.assertRaisesRegex(RuntimeError, "sustained.*at least 150s"):
+            with self.assertRaisesRegex(RuntimeError, "sustained.*at least 240s"):
                 run.main()
             docker.assert_not_called()
             process.assert_not_called()

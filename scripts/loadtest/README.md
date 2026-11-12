@@ -11,7 +11,7 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 | File | Tanggung jawab |
 | --- | --- |
 | `seismic-only.js` | Dua skenario seismic/volcanic berjalan bersamaan; p95 request seismic sukses <300 ms. |
-| `sustained.js` | Default 50 VU selama 90 s dengan token dari broker. |
+| `sustained.js` | P2.6: VU dinaikkan selama `RAMP` (bawaan 60 s) sampai `VUS` (bawaan 10.000), lalu ditahan selama `DURATION` (bawaan 120 s). Token dari broker. |
 | `outage.js` | Aktifkan outage PVMBG, verifikasi seismic tetap tersedia dengan BMKG sehat, ukur volcanic stale/unavailable, lalu verifikasi pemulihan. |
 | `auth.js` | Mengambil token dari `token_broker.py`, meminta token baru sekali setelah 401, dan metrik error. |
 | `token_broker.py` | Memegang satu token per klien untuk semua VU, login sekali, dan refresh di separuh umur token. Secret klien hanya ada di sini. |
@@ -59,6 +59,13 @@ py scripts/loadtest/run.py --output docs/evidence/demo-local/load
 Opsi ini berlaku untuk k6 native dan container. Tanpa `--output`, lokasi lama
 `docs/evidence/integration/load/` tetap dipakai dan berkas dengan nama sama diperbarui.
 
+Hanya masa tahan yang dihitung sebagai periode sustained P2.6. Masa naik ada supaya
+broker token dan Client API tidak menerima 10.000 koneksi baru dalam satu detik. Batas
+waktu runner untuk sustained adalah `RAMP` ditambah `DURATION` ditambah margin 60 s.
+
+Pada uji lokal dengan k6 v1.4.2 native di Windows, 10.000 VU memakai sekitar 3,3 sampai
+4,1 GB memori k6. Sisakan memori sebesar itu di mesin k6, di luar VM cluster.
+
 Untuk sustained, runner menghitung koneksi TCP ESTABLISHED ke port 8080 melalui
 `/proc/net/tcp{,6}` tiap sekitar 1s. Minimal 50 koneksi harus teramati terus-menerus
 selama >=60s; jumlah VU saja tidak dianggap bukti jumlah koneksi. Semua koneksi
@@ -84,7 +91,7 @@ k6 run .\scripts\loadtest\sustained.js
 k6 run .\scripts\loadtest\outage.js
 ```
 
-Override `VUS`, `DURATION`, `SLEEP`, `OUTAGE_SECONDS`, `RECOVERY_SECONDS`,
+Override `VUS`, `RAMP`, `DURATION`, `SLEEP`, `OUTAGE_SECONDS`, `RECOVERY_SECONDS`,
 `OUTAGE_VUS`, `RECOVERY_VUS`, and `K6_HTTP_TIMEOUT` through the environment when
 needed. The runner forwards only this allowlist to both native k6 and the Docker
 container; arbitrary environment variables, especially credentials, are not
