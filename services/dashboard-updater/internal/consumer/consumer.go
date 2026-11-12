@@ -30,6 +30,7 @@ type Consumer struct {
 	Processor    Processor
 	Offsets      Offsets
 	Logger       *slog.Logger
+	Recorder     Recorder
 	pingInFlight atomic.Bool
 }
 
@@ -42,7 +43,7 @@ func New(c config.Config, parts Parts) (*Consumer, error) {
 	if err != nil {
 		return nil, errors.New("invalid Kafka consumer configuration")
 	}
-	return &Consumer{Client: client, Config: c, Processor: parts.Processor, Offsets: parts.Offsets, Logger: l}, nil
+	return &Consumer{Client: client, Config: c, Processor: parts.Processor, Offsets: parts.Offsets, Logger: l, Recorder: parts.Recorder}, nil
 }
 func (c *Consumer) Run(ctx context.Context) error {
 	for ctx.Err() == nil {
@@ -60,9 +61,11 @@ func (c *Consumer) Run(ctx context.Context) error {
 			started := time.Now()
 			err := Process(ctx, r, c.Processor, c, c.Config.Attempts, c.Config.Timeout)
 			if err != nil {
+				c.record(r.Topic, "error")
 				c.Client.AllowRebalance()
 				return err
 			}
+			c.record(r.Topic, "ok")
 
 			var trace struct {
 				EventID       string `json:"event_id"`
@@ -193,4 +196,10 @@ func Record(r *kgo.Record, topic, group, reason string, attempts int) *kgo.Recor
 		{Key: "correlation_id", Value: []byte(corr)},
 	}
 	return &kgo.Record{Topic: topic, Key: r.Key, Value: r.Value, Headers: headers}
+}
+
+func (c *Consumer) record(topic, outcome string) {
+	if c.Recorder != nil {
+		c.Recorder.Consumed(topic, outcome)
+	}
 }

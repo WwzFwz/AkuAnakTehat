@@ -7,6 +7,7 @@ import (
 	"example.com/akuanaktehat/dashboard-updater/internal/config"
 	"example.com/akuanaktehat/dashboard-updater/internal/consumer"
 	api "example.com/akuanaktehat/dashboard-updater/internal/http"
+	"example.com/akuanaktehat/dashboard-updater/internal/observability"
 	"example.com/akuanaktehat/dashboard-updater/internal/store"
 	"log/slog"
 	"net/http"
@@ -39,13 +40,14 @@ func run() error {
 	}
 	defer db.Close()
 	app := &application.Service{Store: db}
-	worker, err := consumer.New(c, consumer.Parts{Processor: app, Offsets: db, Logger: logger})
+	metrics := observability.NewMetrics()
+	worker, err := consumer.New(c, consumer.Parts{Processor: app, Offsets: db, Logger: logger, Recorder: metrics})
 	if err != nil {
 		logger.Error("kafka_config_failed")
 		return err
 	}
 	defer worker.Close()
-	server := &http.Server{Addr: c.Address, Handler: api.Handler(db, worker, db), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	server := &http.Server{Addr: c.Address, Handler: metrics.Wrap(api.Handler(db, worker, db)), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	result := make(chan error, 2)
 	go func() { result <- server.ListenAndServe() }()
 	go func() { result <- worker.Run(ctx) }()

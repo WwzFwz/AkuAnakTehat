@@ -20,6 +20,13 @@ type Parts struct {
 	Processor Processor
 	Offsets   Offsets
 	Logger    *slog.Logger
+	// Recorder counts consumed records; nil leaves them uncounted.
+	Recorder Recorder
+}
+
+// Recorder counts one consumed record with outcome "ok" or "error".
+type Recorder interface {
+	Consumed(topic, outcome string)
 }
 
 // startOffsets replaces the group's committed offsets with the ones stored in
