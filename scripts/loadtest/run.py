@@ -40,7 +40,7 @@ K6_OVERRIDE_VARS = (
     "RECOVERY_VUS",
     "K6_HTTP_TIMEOUT",
 )
-DEFAULT_DURATIONS = {"seismic-only": "60s", "sustained": "120s"}
+DEFAULT_DURATIONS = {"seismic-only": "60s", "sustained": "120s", "throughput": "60s"}
 DEFAULT_SUSTAINED_RAMP = "60s"
 DEFAULT_RUNNER_TIMEOUT_SECONDS = 240.0
 RUNNER_TIMEOUT_MARGIN_SECONDS = 60.0
@@ -240,9 +240,11 @@ def env_values(listing, names):
     return values
 
 
-def set_pvmbg_env(values):
-    kubectl("set", "env", PVMBG_DEPLOYMENT, *[f"{name}={value}" for name, value in values.items()])
-    kubectl("rollout", "status", PVMBG_DEPLOYMENT, "--timeout=120s")
+def set_env(deployment, values):
+    """Sets environment variables and waits for the rollout; a value of None removes the variable."""
+    args = [f"{name}-" if value is None else f"{name}={value}" for name, value in values.items()]
+    kubectl("set", "env", deployment, *args)
+    kubectl("rollout", "status", deployment, "--timeout=120s")
 
 
 @contextlib.contextmanager
@@ -252,12 +254,12 @@ def pvmbg_delay():
     previous = env_values(listing, PVMBG_DELAY)
     if set(previous) != set(PVMBG_DELAY):
         raise RuntimeError(f"{PVMBG_DEPLOYMENT} does not set {', '.join(PVMBG_DELAY)}")
-    set_pvmbg_env(PVMBG_DELAY)
+    set_env(PVMBG_DEPLOYMENT, PVMBG_DELAY)
     try:
         time.sleep(PVMBG_WARMUP_SECONDS)
         yield
     finally:
-        set_pvmbg_env(previous)
+        set_env(PVMBG_DEPLOYMENT, previous)
 
 
 @contextlib.contextmanager
@@ -291,7 +293,7 @@ def main():
                         help="Skip the 50-TCP sustained check; for short smoke tests only")
     args = parser.parse_args()
     # Reject invalid deadlines and a missing entry point before changing the cluster.
-    for name in (*DEFAULT_DURATIONS, "outage"):
+    for name in ("seismic-only", "sustained", "outage"):
         runner_timeout(name)
     api = api_url()
     RESULTS = (ROOT / args.output).resolve()

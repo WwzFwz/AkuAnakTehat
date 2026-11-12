@@ -15,6 +15,8 @@ Konfigurasi k6 untuk pengukuran P2. Hasil terbaru: [pengujian final](../../docs/
 | `outage.js` | Aktifkan outage PVMBG, verifikasi seismic tetap tersedia dengan BMKG sehat, ukur volcanic stale/unavailable, lalu verifikasi pemulihan. |
 | `auth.js` | Mengambil token dari `token_broker.py`, meminta token baru sekali setelah 401, dan metrik error. |
 | `scale_during_load.py` | P2.6: menjalankan `sustained.js` sambil mengubah Aggregator 3, 5, lalu 2 selama masa tahan, lalu memulihkan jumlah replika awal. |
+| `throughput.js` | P2.7: VU tetap tanpa jeda membaca `/v1/hazards/seismic`, sehingga Aggregator yang menentukan laju. |
+| `throughput_ratio.py` | P2.7: mengukur `throughput.js` dengan 1 lalu 3 Aggregator dan menulis rasionya ke `ratio.json`. |
 | `token_broker.py` | Memegang satu token per klien untuk semua VU, login sekali, dan refresh di separuh umur token. Secret klien hanya ada di sini. |
 | `run.py` | Runner k6 native ke cluster: PVMBG 3 s lewat kubectl, broker token, hasil JSON dan teks, serta jumlah koneksi dari mesin k6. |
 
@@ -127,6 +129,31 @@ Hasil k6 ada di `sustained.json` dan `sustained.txt`, dan threshold `system_erro
 menggagalkan run bila galat di luar penolakan terkontrol mencapai 1%. Kriteria 2, yaitu
 tidak ada HazardEvent ganda dan sumber tidak menerima permintaan berlipat, diperiksa
 terpisah lewat Audit API dan log mock.
+
+### Throughput 1 dan 3 Aggregator (P2.7)
+
+```powershell
+$env:API_URL = 'http://192.168.56.11:30080'
+py scripts/loadtest/throughput_ratio.py --output docs/evidence/m2-<tanggal>/throughput
+```
+
+Semua VU memakai identitas `field-team`, sehingga `RATE_LIMIT_RPS` 100 per identitas akan
+menahan setiap run di sekitar 100 per detik berapa pun jumlah Aggregator. Selama run, skrip
+menaikkan `RATE_LIMIT_RPS` dan `RATE_LIMIT_BURST` Client API menjadi 100.000 lewat
+`kubectl set env`, lalu memulihkan nilai sebelumnya. Variabel yang sebelumnya tidak diset
+dihapus lagi. Nilai yang dipakai dan nilai yang dipulihkan dicatat di `ratio.json`.
+
+Aggregator diubah ke 1 replika, ditunggu siap, diberi jeda 15 s, lalu `throughput.js`
+dijalankan 60 s. Hal yang sama diulang dengan 3 replika. Throughput adalah jumlah respons
+200 per detik (`successful_requests`). Aggregator tetap memakai batas CPU 1 core, jadi
+Aggregator yang jenuh, bukan mesin. Ini bukan kapasitas maksimum cluster, dan hal ini
+dinyatakan di laporan.
+
+`throughput.js` memakai 150 VU. Jumlah ini sengaja di bawah slot Client API
+(`MAX_CONCURRENT` 100 per instance, minimal 2 instance), supaya yang terukur adalah
+Aggregator, bukan penolakan admission. Bila `controlled_429` di `ratio.json` tidak 0, turunkan
+`VUS`. Skrip keluar dengan galat bila rasio di bawah 2,0 atau salah satu run mencapai 1%
+galat. `ratio.json` tetap ditulis.
 
 ### k6 tanpa runner
 
