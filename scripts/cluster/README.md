@@ -20,7 +20,7 @@ Skrip untuk membangun cluster demo: tiga VM VirtualBox dengan kernel terpisah, k
 | node-b | `bnpb-node-b` | 192.168.56.12 | 3,5 GiB | 3 | Shard 1 dan 2 |
 | node-c | `bnpb-node-c` | 192.168.56.13 | 3,5 GiB | 3 | Shard 2 dan 3 |
 
-node-a dan node-b berjalan di laptop pertama (RAM 15,3 GiB, 16 thread), sedangkan node-c di laptop kedua. Tiga VM tidak muat di satu laptop: dengan dua VM saja, RAM host sudah tersisa sekitar 1 GB. Kafka, Aggregator, Client API, dan Traefik tersebar di ketiga node.
+node-a berjalan di laptop pertama (RAM 15,3 GiB, 16 thread), sedangkan node-b dan node-c di laptop kedua (RAM 16 GB). Laptop pertama hanya menampung satu VM, karena dengan dua VM RAM host tersisa sekitar 1 GB dan node-b sempat membeku. Sisa RAM laptop pertama dipakai k6 saat load test. Kafka, Aggregator, Client API, dan Traefik tersebar di ketiga node.
 
 ## Langkah dari awal
 
@@ -65,7 +65,7 @@ node-a dan node-b berjalan di laptop pertama (RAM 15,3 GiB, 16 thread), sedangka
 
 ## Node di dua laptop
 
-Alamat host-only `192.168.56.0/24` hanya berlaku di dalam satu laptop. Bila node-c berjalan di laptop kedua, adaptor cluster semua VM dijembatani (*bridged*) ke satu jaringan yang diikuti kedua laptop. Hotspot HP paling aman, karena Wi-Fi kampus sering memblokir koneksi antarperangkat.
+Alamat host-only `192.168.56.0/24` hanya berlaku di dalam satu laptop. Karena node-b dan node-c berjalan di laptop kedua, adaptor cluster semua VM dijembatani (*bridged*) ke satu jaringan yang diikuti kedua laptop. Hotspot HP paling aman, karena Wi-Fi kampus sering memblokir koneksi antarperangkat.
 
 1. Sambungkan kedua laptop ke hotspot. Jalankan `ipconfig` untuk melihat subnetnya, lalu pilih tiga alamat di luar rentang yang dibagikan hotspot lewat DHCP, misalnya `.211` sampai `.213`.
 
@@ -73,9 +73,9 @@ Alamat host-only `192.168.56.0/24` hanya berlaku di dalam satu laptop. Bila node
 
    ```powershell
    # Laptop pertama
-   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <iso> -Only a,b -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=192.168.43.211,b=192.168.43.212
+   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <iso> -Only a -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=192.168.43.211
    # Laptop kedua
-   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <iso> -Only c -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses c=192.168.43.213
+   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <iso> -Only b,c -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses b=192.168.43.212,c=192.168.43.213
    ```
 
 3. Lanjutkan langkah 3 sampai 7 dengan alamat baru, misalnya `sudo sh install-k3s.sh 192.168.43.211` dan `sudo sh join-node.sh 192.168.43.211 <token> 192.168.43.213 c`.

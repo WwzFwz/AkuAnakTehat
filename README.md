@@ -6,7 +6,7 @@ Platform koordinasi kebencanaan BNPB untuk **IF4031 Arsitektur Aplikasi Terdistr
 
 M2 melanjutkan sistem M1 dengan satu perubahan besar pada jalur tulis, yaitu semua data masuk lewat Kafka lebih dulu sebelum disimpan ke tiga shard PostgreSQL. BMKG dan PVMBG tetap berupa mock sintetis, sedangkan Feed Satelit dan Sensor Pantai disediakan asisten.
 
-Bonus yang dikerjakan adalah node pada host fisik berbeda (node-c di laptop kedua) dan kapasitas yang menyesuaikan diri (autoscaler Client API). Cara membuktikan keduanya ada di bagian [Bonus](#bonus).
+Bonus yang dikerjakan adalah node pada host fisik berbeda (node-b dan node-c di laptop kedua) dan kapasitas yang menyesuaikan diri (autoscaler Client API). Cara membuktikan keduanya ada di bagian [Bonus](#bonus).
 
 ## Arsitektur
 
@@ -143,10 +143,10 @@ Langkah lengkap beserta penggantian node ada di [scripts/cluster/README.md](scri
    sh scripts/deploy/build-images.sh save bnpb-images.tar
    ```
 
-2. Sambungkan kedua laptop ke satu jaringan, misalnya hotspot HP, lalu buat VM di host masing-masing (PowerShell). Laptop pertama membuat node-a dan node-b, sedangkan laptop kedua membuat node-c. `-PublicKey` memasang kunci SSH host di VM. `-Bridge` menjembatani VM ke jaringan itu, dan `-Addresses` memberi tiap node alamat tetap di luar rentang DHCP hotspot. Cara memilih alamatnya ada di [panduan cluster](scripts/cluster/README.md#node-di-dua-laptop).
+2. Sambungkan kedua laptop ke satu jaringan, misalnya hotspot HP, lalu buat VM di host masing-masing (PowerShell). Laptop pertama membuat node-a, sedangkan laptop kedua membuat node-b dan node-c. `-PublicKey` memasang kunci SSH host di VM. `-Bridge` menjembatani VM ke jaringan itu, dan `-Addresses` memberi tiap node alamat tetap di luar rentang DHCP hotspot. Cara memilih alamatnya ada di [panduan cluster](scripts/cluster/README.md#node-di-dua-laptop).
 
    ```powershell
-   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <ubuntu-24.04.5-live-server-amd64.iso> -Only a,b -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=<alamat-a>,b=<alamat-b>
+   powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <ubuntu-24.04.5-live-server-amd64.iso> -Only a -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=<alamat-a>
    ```
 
    Tanpa `-Bridge`, VM memakai jaringan host-only `192.168.56.11` sampai `.13`, yang hanya cukup bila semua node berada di satu laptop. Contoh alamat di langkah berikutnya memakai jaringan host-only ini.
@@ -187,12 +187,12 @@ Titik masuk publik adalah `http://<alamat-node-mana-pun>:30080`. Dashboard anali
 | Node | Peran | Jenis | Host fisik | vCPU dan RAM node | CPU dan RAM host |
 | --- | --- | --- | --- | --- | --- |
 | `node-a` | Control plane dan worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS ROG Flow X16 GV601RM | 4 vCPU, 5 GiB | AMD Ryzen 9 6900HS, 8 core 16 thread, RAM 16 GB (15,3 GiB terbaca) |
-| `node-b` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS ROG Flow X16 GV601RM | 3 vCPU, 3,5 GiB | Sama dengan node-a |
-| `node-c` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS TUF A14 | 3 vCPU, 3,5 GiB | AMD Ryzen 7 8845HS, 8 core 16 thread, RAM 16 GB |
+| `node-b` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS TUF A14 | 3 vCPU, 3,5 GiB | AMD Ryzen 7 8845HS, 8 core 16 thread, RAM 16 GB |
+| `node-c` | Worker | VM VirtualBox 7.2.2, Ubuntu 24.04.5, k3s v1.31.6 | ASUS TUF A14 | 3 vCPU, 3,5 GiB | Sama dengan node-b |
 
-Setiap node adalah VM dengan kernel sendiri. Di laptop pertama, VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan hypervisor untuk Virtualization-based Security. node-c ditempatkan di laptop kedua karena tiga VM di satu laptop membuat host kehabisan memori. Pada percobaan dua VM, node-b sempat berhenti 140 detik ([bukti](docs/evidence/m2-2026-11-07/README.md)). Alamat jaringan bersama kedua laptop ditulis di sini setelah ditetapkan.
+Setiap node adalah VM dengan kernel sendiri. Di laptop pertama, VirtualBox berjalan di atas Hyper-V, karena Windows menyalakan hypervisor untuk Virtualization-based Security. node-b dan node-c ditempatkan di laptop kedua karena laptop pertama kehabisan memori bila menampung dua VM. Pada percobaan dua VM di laptop pertama, node-b sempat berhenti 140 detik ([bukti](docs/evidence/m2-2026-11-07/README.md)). Alamat jaringan bersama kedua laptop ditulis di sini setelah ditetapkan.
 
-Kelompok hanya punya dua perangkat fisik, jadi k6 berjalan native di ASUS TUF A14 di samping node-c, di luar pod aplikasi mana pun. Laptop pertama tidak dipakai karena dua VM sudah menyisakan sekitar 1 GB RAM. k6 dan node-c berbagi CPU laptop yang sama, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya. Perbandingan 1 dan 3 instance tetap sebanding karena keduanya diukur dalam kondisi yang sama.
+Kelompok hanya punya dua perangkat fisik, jadi k6 berjalan native di laptop pertama di samping node-a, di luar pod aplikasi mana pun. Laptop pertama dipilih karena hanya menampung satu VM, sehingga masih ada ruang untuk 3,3 sampai 4,1 GB memori k6. k6 dan node-a berbagi CPU laptop yang sama, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya. Perbandingan 1 dan 3 instance tetap sebanding karena keduanya diukur dalam kondisi yang sama.
 
 ### Variabel konfigurasi
 
@@ -229,7 +229,7 @@ Skrip pemasangan dan deploy membaca variabel berikut.
 
 ### Konfigurasi load test
 
-k6 berjalan native di laptop kedua, di luar pod aplikasi, dengan runner Python di `scripts/loadtest`. Token login dibagi antar VU oleh broker token, supaya 10.000 VU tidak menabrak batas login Auth Service. Rincian dan opsi lengkapnya ada di [panduan load test](scripts/loadtest/README.md).
+k6 berjalan native di laptop pertama, di luar pod aplikasi, dengan runner Python di `scripts/loadtest`. Token login dibagi antar VU oleh broker token, supaya 10.000 VU tidak menabrak batas login Auth Service. Rincian dan opsi lengkapnya ada di [panduan load test](scripts/loadtest/README.md).
 
 | Skenario | Perintah | Konfigurasi |
 | --- | --- | --- |
@@ -337,7 +337,7 @@ Metrik dibuka dengan `kubectl -n $NS port-forward deployment/sensor-adapter 8096
 
 | Bonus | Perintah | Yang diperiksa |
 | --- | --- | --- |
-| Node pada host fisik berbeda | `kubectl get nodes -o wide` dan tampilan VirtualBox di kedua laptop. Ukur jaringan antar-node dengan `ssh bnpb@<alamat-node-a> ping -c 20 <alamat-node-c>`. Putuskan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua, lalu nyalakan lagi | node-c berada di laptop kedua, latensi dan keterlambatan data antar-node tercatat, dan selama Wi-Fi mati sistem berperilaku seperti kehilangan node pada P1.4 lalu pulih setelah Wi-Fi kembali |
+| Node pada host fisik berbeda | `kubectl get nodes -o wide` dan tampilan VirtualBox di kedua laptop. Ukur jaringan antar-node dengan `ssh bnpb@<alamat-node-a> ping -c 20 <alamat-node-b>`. Putuskan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua, lalu nyalakan lagi | node-b dan node-c berada di laptop kedua, dan latensi serta keterlambatan data antar-host tercatat. Mematikan Wi-Fi laptop kedua memutus dua node sekaligus, sehingga shard-2 tidak terjangkau dan Kafka berhenti menerima tulisan. Pembacaan shard-1 dan shard-3 tetap dijawab dengan `partial`, lalu sistem pulih sendiri setelah Wi-Fi kembali |
 | Kapasitas yang menyesuaikan diri | Jalankan skenario k6 di `scripts/loadtest` sambil memantau `kubectl -n $NS get hpa client-api -w` dan `kubectl -n $NS get pods -l app.kubernetes.io/name=client-api -w` | Client API bertambah dari 2 sampai paling banyak 5 instance saat CPU melewati 70% dari request, lalu berkurang satu per menit setelah beban turun, tanpa permintaan gagal karena `preStop` 5 detik. Aggregator sengaja tidak memakai autoscaler, karena P2.6 mengubah jumlah instancenya secara manual |
 
 ### Pemulihan setelah pengujian
