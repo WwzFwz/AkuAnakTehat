@@ -70,8 +70,10 @@ func TestRetryLogsEachAttempt(t *testing.T) {
 			firstDeadline = deadline
 			return nil, errors.New("transport error with test-only-internal-key")
 		}
-		if !deadline.Equal(firstDeadline) {
-			t.Fatal("retry extended the shared timeout budget")
+		// The first attempt ends early so the retry has time left; the retry ends
+		// at the shared deadline, never later.
+		if !deadline.After(firstDeadline) || deadline.Sub(firstDeadline) > client.Timeout {
+			t.Fatal("retry deadline is not the shared deadline after a shorter first attempt")
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"hazard_id":"test-hazard"}`)), Header: make(http.Header)}, nil
 	})
@@ -168,7 +170,7 @@ type observedBody struct {
 func (b *observedBody) Close() error { b.closed = true; return nil }
 
 func TestAttemptLogsTimeoutAndClosesBody(t *testing.T) {
-	t.Run("timeout stops retry", func(t *testing.T) {
+	t.Run("timeouts stay within two attempts and the shared deadline", func(t *testing.T) {
 		var output bytes.Buffer
 		client := New("http://aggregator.test", "key", 20*time.Millisecond)
 		client.logger = slog.New(slog.NewJSONHandler(&output, nil))
@@ -176,11 +178,15 @@ func TestAttemptLogsTimeoutAndClosesBody(t *testing.T) {
 			<-req.Context().Done()
 			return nil, req.Context().Err()
 		})
+		started := time.Now()
 		if _, err := client.Get(context.Background(), "test"); !errors.Is(err, application.ErrUnavailable) {
 			t.Fatalf("error=%v", err)
 		}
+		if elapsed := time.Since(started); elapsed > 15*client.Timeout/10 {
+			t.Fatalf("attempts took %v, past the %v deadline", elapsed, client.Timeout)
+		}
 		records := readAttemptLogs(t, output.Bytes())
-		if len(records) != 1 || records[0].Result != "timeout" {
+		if len(records) != 2 || records[0].Result != "timeout" || records[1].Result != "timeout" {
 			t.Fatalf("incorrect timeout log: %+v", records)
 		}
 	})

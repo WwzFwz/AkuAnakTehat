@@ -47,4 +47,8 @@ JWT_ISSUER=bnpb-auth; JWT_AUDIENCE=bnpb-api; AGGREGATOR_URL=http://aggregator:90
 AGGREGATOR_TIMEOUT=1500ms; MAX_CONCURRENT=100; RATE_LIMIT_RPS=100 per client terverifikasi;
 RATE_LIMIT_BURST=200; PAGE_DEFAULT=100; PAGE_MAX=500.
 Kredensial upstream X-Internal-Key dan X-Correlation-ID diteruskan; credential tidak dicatat.
+
+Percobaan pertama ke Aggregator memakai 60% dari AGGREGATOR_TIMEOUT dan percobaan kedua memakai sisanya, lewat koneksi baru, sehingga permintaan yang tertahan di pod yang sedang berhenti masih bisa dijawab pod lain. Rute ops tidak memakai batas ini dan mengikuti batas waktu rutenya sendiri, 1,5 detik untuk baca dan 2 menit untuk proses ulang.
+
+MAX_CONCURRENT adalah batas atas slot per instance. Slot yang benar-benar dibuka menyesuaikan diri: setiap *timeout*, 429, atau 503 dari Aggregator memotongnya menjadi separuh, paling sering sekali per detik dan tidak di bawah ADMISSION_RESERVED, lalu setiap jawaban sukses menambahnya sebesar 1 dibagi batas saat itu, kira-kira satu slot per putaran penuh, sampai kembali ke MAX_CONCURRENT. Media kehilangan slot lebih dulu karena hanya boleh memakai slot di atas cadangan. Permintaan yang tidak mendapat slot dijawab 429 `upstream_overloaded` dengan `Retry-After: 1`. Nilai saat ini terbaca di `bnpb_admission_limit`.
 Integrasi Aggregator, otorisasi, dan load test sudah memiliki [bukti eksekusi](../evidence/integration/README.md). Pengulangan terbaru dicatat pada [gladi demo](../evidence/demo-2026-10-08/README.md).

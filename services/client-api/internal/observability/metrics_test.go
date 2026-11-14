@@ -24,6 +24,17 @@ func (fixedAdmission) Rejected(class, reason string) uint64 {
 	return 0
 }
 
+func (fixedAdmission) Limit() int { return 42 }
+
+func TestAdmissionLimitIsExposed(t *testing.T) {
+	body := scrapeAdmission()
+
+	want := `bnpb_admission_limit{service="client-api"} 42`
+	if !strings.Contains(body, want) {
+		t.Fatalf("missing %s in\n%s", want, body)
+	}
+}
+
 func scrapeAdmission() string {
 	metrics := NewMetrics()
 	metrics.WatchAdmission(fixedAdmission{}, []string{"field-team", "media"}, []string{"rate_limited", "overloaded"})
