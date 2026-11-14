@@ -1,0 +1,13 @@
+# P1.3 rerun with aggregator:fix-20261114, 04:43:19
+pg-shard-2 down at 04:43:35
+
+client-api /v1/hazards 200 0.580316s | {'error': 'dependency_unavailable'} | records: 0
+
+client-api /v1/hazards 503 1.508680s | {'error': 'dependency_unavailable'} | records: 0
+
+client-api /v1/hazards 200 0.579738s | {'error': 'dependency_unavailable'} | records: 0
+-- one hazard read while its own shard is down or up:
+GET /v1/hazards/ 404 0.007576s
+GET /v1/hazards/ 404 0.009997s
+GET /v1/hazards/ 404 0.008341s
+pod/pg-shard-2-0 condition met

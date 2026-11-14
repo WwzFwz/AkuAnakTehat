@@ -1,0 +1,40 @@
+# P2.1 to P2.2, 2026-11-14T04:18:52Z
+NAME                          READY   STATUS    RESTARTS      AGE     IP           NODE     NOMINATED NODE   READINESS GATES
+aggregator-7b9cd6b46d-722fj   1/1     Running   0             2m49s   10.42.2.34   node-c   <none>           <none>
+aggregator-7b9cd6b46d-dtdnk   1/1     Running   0             16m     10.42.0.30   node-a   <none>           <none>
+aggregator-7b9cd6b46d-pvx29   1/1     Running   7 (43m ago)   49m     10.42.0.7    node-a   <none>           <none>
+
+== pod/aggregator-7b9cd6b46d-722fj
+== pod/aggregator-7b9cd6b46d-dtdnk
+{"time":"2026-11-14T04:10:22.24967498Z","level":"INFO","msg":"poll_leader_acquired","service":"aggregator","source":"PVMBG"}
+{"time":"2026-11-14T04:10:51.348951391Z","level":"WARN","msg":"poll_fenced","service":"aggregator","source":"PVMBG"}
+{"time":"2026-11-14T04:10:51.349177616Z","level":"INFO","msg":"poll_leader_released","service":"aggregator","source":"PVMBG"}
+{"time":"2026-11-14T04:11:24.239613153Z","level":"INFO","msg":"poll_leader_acquired","service":"aggregator","source":"PVMBG"}
+{"time":"2026-11-14T04:17:10.434911822Z","level":"WARN","msg":"poll_fenced","service":"aggregator","source":"PVMBG"}
+== pod/aggregator-7b9cd6b46d-pvx29
+{"time":"2026-11-14T04:16:42.826555166Z","level":"INFO","msg":"poll_leader_acquired","service":"aggregator","source":"BMKG"}
+
+cross-shard duplicate check done
+
+# mock request gaps over the last 6 minutes, one leader per source expected
+/seismic-events: 120 requests from 04:13:23 to 04:19:22, gap min 0.29s median 2.11s max 111.65s, gaps under 1s: 1
+/tsunami-warnings: 120 requests from 04:13:23 to 04:19:22, gap min 0.29s median 2.11s max 111.65s, gaps under 1s: 1
+/volcanic-reports: 25 requests from 04:13:25 to 04:16:46, gap min 3.15s median 5.53s max 79.73s, gaps under 1s: 0
+
+# PVMBG stall after a fence, observed 04:20:56
+## leader lines of every Aggregator pod
+== pod/aggregator-7b9cd6b46d-722fj
+== pod/aggregator-7b9cd6b46d-dtdnk
+{"time":"2026-11-14T04:10:22.24967498Z","level":"INFO","msg":"poll_leader_acquired","service":"aggregator","source":"PVMBG"}
+{"time":"2026-11-14T04:10:51.348951391Z","level":"WARN","msg":"poll_fenced","service":"aggregator","source":"PVMBG"}
+{"time":"2026-11-14T04:10:51.349177616Z","level":"INFO","msg":"poll_leader_released","service":"aggregator","source":"PVMBG"}
+{"time":"2026-11-14T04:11:24.239613153Z","level":"INFO","msg":"poll_leader_acquired","service":"aggregator","source":"PVMBG"}
+{"time":"2026-11-14T04:17:10.434911822Z","level":"WARN","msg":"poll_fenced","service":"aggregator","source":"PVMBG"}
+== pod/aggregator-7b9cd6b46d-pvx29
+## PVMBG mock data requests in the last 10 minutes
+/volcanic-reports: 47 requests from 04:11:31 to 04:16:46, gap min 3.15s median 5.19s max 79.73s, gaps under 1s: 0
+last request: 2026-11-14T04:16:46.1509535
+## bnpb_poll_leader per pod
+pod/aggregator-7b9cd6b46d-722fj 
+pod/aggregator-7b9cd6b46d-dtdnk bnpb_poll_leader{service="aggregator",source="PVMBG"} 1 
+pod/aggregator-7b9cd6b46d-pvx29 bnpb_poll_leader{service="aggregator",source="BMKG"} 1 bnpb_poll_leader{service="aggregator",source="PVMBG"} 0 

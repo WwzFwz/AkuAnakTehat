@@ -52,6 +52,7 @@ Nama `shard` bernilai `shard-1` sampai `shard-3`, dan `unit` mengikuti [Audit AP
 | --- | --- | --- | --- |
 | Client API | `bnpb_admission_rejected_total` | counter | `class`, `reason` |
 | Client API | `bnpb_admission_in_flight` | gauge | `class` |
+| Client API | `bnpb_admission_limit` | gauge | tanpa label |
 | feed-connector | `bnpb_feed_offset` | gauge | tanpa label |
 | feed-connector | `bnpb_feed_latest_offset` | gauge | tanpa label |
 | feed-connector | `bnpb_feed_reconnects_total` | counter | `reason` |

@@ -1,0 +1,70 @@
+# P3, 2026-11-14T04:45:30Z, aggregator image ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114
+## start
+unprocessed PVMBG: 0 {}
+aggregator-cf59fd476-59rnx=0 aggregator-cf59fd476-997d8=0 aggregator-cf59fd476-tfl7t=0 bmkg-mock-7669459dd4-vfvgk=0 client-api-7dcb5d8cd6-6hf6p=0 client-api-7dcb5d8cd6-ffg5g=0 pvmbg-mock-6f77dc6987-gpnvb=0 
+BMKG rows: 35543
+
+## P3.1 new field (version 2)
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"none"}
+ (HTTP 200)
+unprocessed PVMBG: 0 {}
+
+## P3.1 incompatible change: rename
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"rename"}
+ (HTTP 200)
+unprocessed PVMBG: 0 {}
+
+## P3.1 incompatible change: type_change
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"type_change"}
+ (HTTP 200)
+unprocessed PVMBG: 0 {}
+
+## P3.1 incompatible change: missing_field
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"missing_field"}
+ (HTTP 200)
+unprocessed PVMBG: 0 {}
+
+## P3.2 one stored message with its original payload
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+TypeError: 'NoneType' object is not subscriptable
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+TypeError: 'NoneType' object is not subscriptable
+<a href="/v1/ops/unprocessed/payload">Moved Permanently</a>.
+
+
+
+## P3.3 malformed bodies
+aggregator-cf59fd476-59rnx=0 aggregator-cf59fd476-997d8=0 aggregator-cf59fd476-tfl7t=0 bmkg-mock-7669459dd4-vfvgk=0 client-api-7dcb5d8cd6-6hf6p=0 client-api-7dcb5d8cd6-ffg5g=0 pvmbg-mock-6f77dc6987-gpnvb=0 
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"truncated"}
+ (HTTP 200)
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"deep"}
+ (HTTP 200)
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"invalid_utf8"}
+ (HTTP 200)
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"oversized"}
+ (HTTP 200)
+unprocessed PVMBG: 0 {}
+pods after:
+aggregator-cf59fd476-59rnx=0 aggregator-cf59fd476-997d8=0 aggregator-cf59fd476-tfl7t=0 bmkg-mock-7669459dd4-vfvgk=0 client-api-7dcb5d8cd6-6hf6p=0 client-api-7dcb5d8cd6-ffg5g=0 pvmbg-mock-6f77dc6987-gpnvb=0 
+before: BMKG rows: 35566
+after: BMKG rows: 35591
+
+## P3.5 only BNPB Internal Ops
+MEDIA /v1/ops/unprocessed -> 401
+FIELD /v1/ops/unprocessed -> 401
+
+## P3.4 declare the changes, roll out, reprocess
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"none"}
+ (HTTP 200)
+{"outage":false,"mode":"error","schema_version":1,"breaking_mode":"none"}
+ (HTTP 200)
+configmap/aggregator-config patched
+deployment.apps/aggregator restarted
+deployment "aggregator" successfully rolled out
+{"error":"insufficient_scope"}
+ (HTTP 403)
+unprocessed PVMBG: 0 {}
+duplicate check after reprocess:
+cross-shard duplicate check done

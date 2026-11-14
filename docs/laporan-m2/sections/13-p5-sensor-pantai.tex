@@ -95,16 +95,18 @@ Kriteria & Bukti & Status\\
 \endhead
 1. Event kritis sampai, p95 paling lama 5 detik & Di Compose, 3 dari 3 event kritis dikonfirmasi dalam 0,03 sampai 1,02 detik. Di k3s, 3 dari 3 sampai, lalu setelah perbaikan antrean, 5 event uji dikonfirmasi dalam 3,1 sampai 4,5 detik (\bukti{m2-streams-2026-11-07/k3s.md}) & Teruji di k3s dua node, menunggu \en{game day}\\
 2. Pelanggaran kontrak disisihkan & Tes unit validasi per item. Profil latihan tidak menghasilkan pelanggaran (\bukti{m2-streams-2026-11-07/README.md}) & Teruji di tes unit\\
-3. Sumber lain tetap memenuhi latensi M1 & Saat sensor dimatikan 71 detik, Client API menjawab \texttt{type=SEISMIC} dalam 40 ms (\bukti{m2-streams-2026-11-07/k3s.md}) & Teramati di k3s, menunggu \en{load test}\\
-4. Permintaan tidak melonjak dan pulih sendiri & Sensor hanya menerima 6 permintaan sementara 56 siklus ditahan breaker, \texttt{type=COASTAL} dijawab dalam 64 ms, dan breaker menutup sendiri 10 detik setelah sensor kembali (\bukti{m2-streams-2026-11-07/k3s.md}) & Terpenuhi di k3s dua node\\
-5. Tim Lapangan dilayani, Media ditolak terkendali & Bagian Client API & Menunggu implementasi\\
-6. Kombinasi kegagalan tanpa intervensi & Belum dijalankan & Menunggu \en{game day}\\
-7. Kegagalan dijelaskan dari data & Metrik \nolinkurl{bnpb_sensor_breaker_state}, \nolinkurl{bnpb_sensor_data_age_seconds}, \nolinkurl{bnpb_sensor_requests_total}, dan \en{span} per siklus polling (\codepath{docs/api/metrics.md}) & Sebagian, \en{dashboard} belum ada\\
+3. Sumber lain tetap memenuhi latensi M1 & Saat sensor dimatikan 71 detik, Client API menjawab \texttt{type=SEISMIC} dalam 40 ms (\bukti{m2-streams-2026-11-07/k3s.md}). Pada 14 November, \texttt{type=SEISMIC} dijawab dalam 20 sampai 43 ms selama sensor mati (\bukti{m2-2026-11-14/p5-breaker.txt}) & Teramati di k3s, menunggu \en{load test}\\
+4. Permintaan tidak melonjak dan pulih sendiri & Breaker terbuka setelah 6 galat, lalu satu \en{probe} per menit sementara 60 permintaan dipotong, dan \texttt{type=COASTAL} dijawab dalam 21 ms dengan \texttt{DOWN} dan \texttt{stale\_since}. Data baru mengalir lagi setelah sensor-adapter mendeteksi sensor yang dimulai ulang (\bukti{m2-2026-11-14/README.md}) & Terpenuhi di k3s dua node\\
+5. Tim Lapangan dilayani, Media ditolak terkendali & Dengan 200 VU Media, 106 dari 106 permintaan Tim Lapangan dijawab 200, Media mendapat 3.758 penolakan 429, dan galat di luar 429 hanya 0,29\% (\bukti{m2-2026-11-14/p5-overload-media-200vu/sustained.txt}) & Lulus di dua node\\
+6. Kombinasi kegagalan tanpa intervensi & Lima skenario practice Tester Agent (\texttt{kill-leader}, \texttt{kill-store}, \texttt{schema}, \texttt{partition}, \texttt{clock-skew}) pulih sendiri tanpa data ganda (\bukti{m2-2026-11-14/README.md}) & Lulus di dua node, \texttt{wipe-node} menunggu tiga node\\
+7. Kegagalan dijelaskan dari data & Satu \en{correlation ID} menghubungkan polling BMKG, Aggregator, ketiga \en{consumer}, dan \texttt{alert\_raised} di Notifier dalam 0,8 detik (\bukti{m2-2026-11-14/p5-trace.txt}), ditambah metrik \nolinkurl{bnpb_sensor_breaker_state}, \nolinkurl{bnpb_sensor_data_age_seconds}, dan \nolinkurl{bnpb_sensor_requests_total} & Sebagian, \en{dashboard} belum dilampirkan\\
 8. Target keandalan jalur peringatan & SLO ditulis di \nolinkurl{docs/api/alerts.md}, dan pemakaiannya dihitung dari \nolinkurl{bnpb_alert_delivery_seconds} & Menunggu \en{game day}\\
 \bottomrule
 \end{longtable}
 
-\pending{Isi kolom bukti dari uji tiga node, \en{load test}, dan \en{game day}, termasuk tangkapan layar \en{dashboard} saat sensor bermasalah.}
+SLO kriteria 1 belum bisa diukur ulang di dua node. Profil latihan hanya punya tiga observasi kritis dengan stasiun dan waktu simulasi yang sama untuk \en{seed} apa pun, sehingga sensor yang diulang menghasilkan \texttt{hazard\_id} yang sama dan Notifier dengan benar tidak membuat peringatan baru. Ketiga peringatan kritis diterima ketiga perangkat uji tanpa ada yang terlewat.
+
+\pending{Isi kriteria 1, 2, dan 8 dari profil ujian atau \en{game day}, dan lampirkan tangkapan layar \en{dashboard} saat sensor bermasalah.}
 
 \subsection{Jawaban butir laporan}
 
@@ -138,7 +140,7 @@ Perilaku & Cara menemukan & Penanganan\\
 \midrule
 \endhead
 Menjawab 503 selama satu jendela waktu & \en{String} \texttt{outage\_503}, lalu teramati di Compose & Breaker terbuka setelah 3 kegagalan dan pulih sendiri dalam sekitar 41 detik\\
-Mati atau dimulai ulang & Teramati di k3s & Breaker terbuka selama pod belum siap. Observasi yang diputar ulang menghasilkan \texttt{hazard\_id} yang sama, sehingga Notifier tidak mengirim ganda\\
+Mati atau dimulai ulang & Teramati di k3s & Breaker terbuka selama pod belum siap. Sensor yang dimulai dengan state kosong menomori \en{cursor} dari nol, dan pada 14 November \en{cursor} tersimpan menunjuk melewati semua datanya sehingga data COASTAL berhenti. Kini jam \texttt{generated\_at} disimpan bersama \en{cursor}, dan adapter membaca dari awal bila jam itu mundur. Observasi yang diputar ulang menghasilkan \texttt{hazard\_id} yang sama, sehingga Notifier tidak mengirim ganda\\
 Lambat atau menggantung & \en{String} \texttt{slow} dan \texttt{hang} & \en{Deadline} 2 detik dan satu permintaan berjalan\\
 Body terpotong & \en{String} \texttt{truncate} & Disimpan utuh sebagai \texttt{truncated\_response}, dihitung gagal, dan \en{cursor} tidak maju\\
 Observasi dikirim ulang & \en{String} \texttt{dup} & \texttt{source\_ref\_id} dari stasiun dan waktu observasi, sehingga ulangan disaring \en{content hash} dan baris unik Notifier\\

@@ -1,0 +1,10 @@
+# P2.3 delete the BMKG leader
+deleting aggregator-7b9cd6b46d-pvx29 at 04:22:26.704
+pod "aggregator-7b9cd6b46d-pvx29" deleted
+deleted at 04:22:34
+== pod/aggregator-7b9cd6b46d-722fj node-c
+{"time":"2026-11-14T04:22:26.529108441Z","level":"INFO","msg":"poll_leader_acquired","service":"aggregator","source":"BMKG"}
+== pod/aggregator-7b9cd6b46d-dtdnk node-a
+== pod/aggregator-7b9cd6b46d-wjskf node-c
+/seismic-events: 71 requests from 04:20:52 to 04:23:19, gap min 1.87s median 2.11s max 2.65s, gaps under 1s: 0
+cross-shard duplicate check done

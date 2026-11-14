@@ -1,0 +1,114 @@
+[
+  {
+    "action": "set-image",
+    "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114",
+    "started_at_seconds": 0.0,
+    "completed_after_seconds": 85.31,
+    "pods": [
+      {
+        "name": "aggregator-7b9cd6b46d-8d6nc",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-7b9cd6b46d-j8jck",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-7b9cd6b46d-v45dv",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-7b9cd6b46d-x959g",
+        "node": "node-a",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-cf59fd476-2qnqs",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-cf59fd476-hxc4x",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-cf59fd476-z6slw",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114",
+        "terminating": false
+      }
+    ]
+  },
+  {
+    "action": "undo",
+    "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+    "started_at_seconds": 85.74,
+    "completed_after_seconds": 8.25,
+    "pods": [
+      {
+        "name": "aggregator-7b9cd6b46d-6kwp5",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-7b9cd6b46d-8d6nc",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-7b9cd6b46d-j8jck",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-7b9cd6b46d-mkr5z",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-7b9cd6b46d-wwnkf",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-7b9cd6b46d-x959g",
+        "node": "node-a",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:milestone-2",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-cf59fd476-2qnqs",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-cf59fd476-hxc4x",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-cf59fd476-z6slw",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114",
+        "terminating": true
+      }
+    ]
+  }
+]

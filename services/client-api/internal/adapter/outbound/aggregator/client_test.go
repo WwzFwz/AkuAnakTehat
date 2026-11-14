@@ -57,6 +57,65 @@ func TestClientListValidatesResponse(t *testing.T) {
 	}
 }
 
+// A first attempt that hangs, like a request to an Aggregator pod that is shutting
+// down, must leave the retry enough of the deadline to reach a healthy pod.
+func TestRetryGetsTimeAfterAHangingFirstAttempt(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[],"sources":[]}`))
+	}))
+	defer server.Close()
+
+	_, err := New(server.URL, "key", 500*time.Millisecond).List(context.Background(), mapValues("limit", "1"))
+
+	if err != nil || calls != 2 {
+		t.Fatalf("err=%v calls=%d; want a successful retry", err, calls)
+	}
+}
+
+// A reprocess answers only after every message is handled, which takes longer than
+// the query deadline; its own context, not the query transport, must bound it.
+func TestOpsForwardWaitsPastTheQueryDeadline(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"selected":1,"recovered":1}`))
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	answer, err := New(server.URL, "key", 100*time.Millisecond).Forward(ctx, http.MethodPost, "/internal/unprocessed/reprocess", nil)
+
+	if err != nil || answer.Status != http.StatusOK {
+		t.Fatalf("answer=%+v err=%v; want the slow reprocess answer", answer, err)
+	}
+}
+
+func TestAttemptsReportOverloadAndHealth(t *testing.T) {
+	answers := []int{http.StatusServiceUnavailable, http.StatusOK}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(answers[0])
+		answers = answers[1:]
+		_, _ = w.Write([]byte(`{"data":[],"sources":[]}`))
+	}))
+	defer server.Close()
+	client := New(server.URL, "key", time.Second)
+	var seen []bool
+	client.Observe = func(overloaded bool) { seen = append(seen, overloaded) }
+
+	_, _ = client.List(context.Background(), mapValues("limit", "1"))
+	_, _ = client.List(context.Background(), mapValues("limit", "1"))
+
+	if len(seen) != 2 || !seen[0] || seen[1] {
+		t.Fatalf("observed %v; want overload then health", seen)
+	}
+}
+
 func mapValues(key, value string) url.Values {
 	return url.Values{key: []string{value}}
 }

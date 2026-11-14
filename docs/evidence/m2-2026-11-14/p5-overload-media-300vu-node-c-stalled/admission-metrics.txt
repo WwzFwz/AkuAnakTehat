@@ -1,0 +1,5 @@
+
+bnpb_admission_limit{service="client-api"} 20 bnpb_admission_rejected_total{class="field-team",reason="overloaded",service="client-api"} 0 bnpb_admission_rejected_total{class="media",reason="overloaded",service="client-api"} 4564 
+bnpb_admission_limit{service="client-api"} 20 bnpb_admission_rejected_total{class="field-team",reason="overloaded",service="client-api"} 0 bnpb_admission_rejected_total{class="media",reason="overloaded",service="client-api"} 4784 
+
+bnpb_admission_limit{service="client-api"} 20 bnpb_admission_rejected_total{class="field-team",reason="overloaded",service="client-api"} 0 bnpb_admission_rejected_total{class="media",reason="overloaded",service="client-api"} 9852 

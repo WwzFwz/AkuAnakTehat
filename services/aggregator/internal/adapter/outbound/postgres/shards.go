@@ -35,9 +35,10 @@ type Shard struct {
 
 // ShardSet owns the pools of every shard and decides which shard holds a key.
 type ShardSet struct {
-	Shards     []*Shard
-	Timeout    time.Duration
-	ReadPolicy ReadPolicy
+	Shards      []*Shard
+	Timeout     time.Duration
+	ReadPolicy  ReadPolicy
+	unreachable unreachableCopies
 }
 
 // OpenShards creates lazy pools, so the Aggregator starts even while a shard is down.

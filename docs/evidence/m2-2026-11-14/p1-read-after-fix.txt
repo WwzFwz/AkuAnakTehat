@@ -1,0 +1,35 @@
+# P1.3 with aggregator fix-20261114d and client-api fix-20261114c, 05:42:08
+pg-shard-2 down at 05:42:24
+client-api /v1/hazards 200 0.592394s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.581949s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.968650s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.080726s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.068410s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 1.477352s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.069140s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.556574s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.550680s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.549489s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 1.466668s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 1.483975s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.101561s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.557994s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+client-api /v1/hazards 200 0.561496s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+audit events 200 1.031056s
+audit events 200 0.028806s
+audit events 200 0.036213s
+pod/pg-shard-2-0 condition met
+after restore:
+client-api /v1/hazards 200 0.076779s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'DEGRADED', 'stale_since': '2026-11-14T05:08:02.3860
+
+# repeat with the partial flag printed first, 05:43:18
+pg-shard-2 down at 05:43:34
+client-api /v1/hazards 200 0.063359s | partial True unavailable ['shard-2'] records 50 
+client-api /v1/hazards 200 0.567026s | partial True unavailable ['shard-2'] records 50 
+client-api /v1/hazards 200 0.088033s | partial True unavailable ['shard-2'] records 50 
+client-api /v1/hazards 200 0.074674s | partial True unavailable ['shard-2'] records 50 
+client-api /v1/hazards 200 0.064896s | partial True unavailable ['shard-2'] records 50 
+client-api /v1/hazards 200 0.558120s | partial True unavailable ['shard-2'] records 50 
+client-api /v1/hazards 200 0.062662s | partial True unavailable ['shard-2'] records 50 
+client-api /v1/hazards 200 0.568855s | partial True unavailable ['shard-2'] records 50 
+pod/pg-shard-2-0 condition met

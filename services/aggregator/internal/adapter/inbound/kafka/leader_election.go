@@ -15,6 +15,9 @@ type ElectionConfig struct {
 	Brokers        []string
 	Sources        []string
 	SessionTimeout time.Duration
+	// RestartBackoff is how long a leader whose loop ended on its own waits before it
+	// starts the loop again. It must exceed SessionTimeout; see leadUntilRevoked.
+	RestartBackoff time.Duration
 	Logger         *slog.Logger
 	OnChange       func(source string, leader bool)
 }
@@ -101,8 +104,30 @@ func (e *Election) start(source string) {
 	e.config.OnChange(source, true)
 	go func() {
 		defer close(current.done)
-		e.lead(ctx, source)
+		e.leadUntilRevoked(ctx, source)
 	}()
+}
+
+// leadUntilRevoked starts the leader loop again when it ends while this instance still
+// owns the partition, for example after a producer of an older term fenced it. Without
+// the restart the group keeps the partition here and nobody polls the source. The
+// backoff is longer than the session timeout, so an instance that really lost the
+// partition is revoked during the wait instead of fencing the new owner.
+func (e *Election) leadUntilRevoked(ctx context.Context, source string) {
+	for {
+		e.lead(ctx, source)
+		if ctx.Err() != nil {
+			return
+		}
+		e.config.Logger.Warn("poll_leader_restarting", "source", source, "after", e.config.RestartBackoff.String())
+		timer := time.NewTimer(e.config.RestartBackoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
 }
 
 // stop returns only after the leader loop ended, so the next owner never overlaps it.

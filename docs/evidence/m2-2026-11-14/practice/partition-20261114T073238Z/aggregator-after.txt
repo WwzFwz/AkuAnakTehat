@@ -1,0 +1,10 @@
+# partition: who sent the close BMKG requests, 07:35:26
+3880ea5e-8462-49eb-a6db-6c7738404512 a0fed132-4d06-4dab-b389-d022aa1e6cd8 0.61 07:33:56
+3880ea5e-8462-49eb-a6db-6c7738404512 -> pod/aggregator-5bb44fc688-vjzd9
+a0fed132-4d06-4dab-b389-d022aa1e6cd8 -> pod/aggregator-5bb44fc688-pqdwz
+a0fed132-4d06-4dab-b389-d022aa1e6cd8 -> pod/aggregator-5bb44fc688-vjzd9
+leader lines:
+cross-shard duplicate check done
+3880ea5e vjzd9 07:33:55.538 outbound_call /seismic-events   
+a0fed132 pqdwz 07:33:56.822 outbox_published    
+a0fed132 vjzd9 07:33:56.146 outbound_call /seismic-events   

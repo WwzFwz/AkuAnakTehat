@@ -1,0 +1,181 @@
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:30+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:31+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:32+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:32+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:32+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:32+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:32+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:33+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:34+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:34+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:34+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:34+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:34+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:34+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:35+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:35+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:35+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:35+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:35+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:35+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:35+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:36+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:37+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:38+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:39+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:40+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:41+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:42+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:42+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:42+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:42+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:42+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+time="2026-11-14T11:33:42+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/volcanic?limit=20\": request timeout"
+time="2026-11-14T11:33:42+07:00" level=warning msg="Request Failed" error="Get \"http://127.0.0.1:30080/v1/hazards/seismic?limit=20\": request timeout"
+
+
+  █ THRESHOLDS 
+
+    auth_error_rate
+    ✓ 'rate<0.01' rate=0.00%
+
+    controlled_429
+    ✓ 'count>=0' count=0
+
+    successful_requests
+    ✓ 'count>0' count=95
+
+    system_error_rate
+    ✗ 'rate<0.01' rate=96.35%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 2608   33.673711/s
+    checks_succeeded...: 3.64%  95 out of 2608
+    checks_failed......: 96.35% 2513 out of 2608
+
+    ✗ sustained request returns data or controlled rejection
+      ↳  3% — ✓ 95 / ✗ 2513
+
+    CUSTOM
+    auth_error_rate................: 0.00%  0 out of 274
+    business_latency...............: avg=287.96ms min=19.64ms med=47.37ms max=1.91s p(90)=1.51s   p(95)=1.54s   p(99)=1.61s
+    business_requests..............: 2608   33.673711/s
+    controlled_429.................: 0      0/s
+    successful_requests............: 95     1.226611/s
+    system_error_rate..............: 96.35% 2513 out of 2608
+
+    HTTP
+    http_req_duration..............: avg=1.48s    min=0s      med=1.5s    max=5s    p(90)=1.51s   p(95)=1.63s   p(99)=5s   
+      { expected_response:true }...: avg=74.99ms  min=0s      med=976.3µs max=1.91s p(90)=55.16ms p(95)=72.22ms p(99)=1.55s
+    http_req_failed................: 87.19% 2513 out of 2882
+    http_reqs......................: 2882   37.211516/s
+
+    EXECUTION
+    iteration_duration.............: avg=2.63s    min=1.02s   med=2.5s    max=6s    p(90)=2.52s   p(95)=2.85s   p(99)=6s   
+    iterations.....................: 2608   33.673711/s
+    vus............................: 26     min=6            max=100
+    vus_max........................: 100    min=100          max=100
+
+    NETWORK
+    data_received..................: 1.7 MB 22 kB/s
+    data_sent......................: 1.5 MB 20 kB/s
+
+
+
+time="2026-11-14T11:34:38+07:00" level=error msg="thresholds on metrics 'system_error_rate' have been crossed"

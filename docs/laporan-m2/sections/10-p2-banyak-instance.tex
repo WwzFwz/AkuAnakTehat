@@ -63,18 +63,22 @@ Semua instance mengambil data lalu duplikat disaring & Tidak butuh pemilihan, te
 Kriteria & Bukti & Status\\
 \midrule
 \endhead
-1. Tiga instance di node berbeda & \texttt{kubectl get pods -o wide} & Menunggu uji tiga node\\
-2. Tiap sumber diambil tepat sekali & Log \texttt{poll\_leader\_acquired} semua instance dan log permintaan di \en{mock} & Menunggu uji tiga node\\
-3. \en{Leader} hilang & Waktu pergantian \en{leader} dan tidak adanya HazardEvent ganda & Menunggu uji tiga node\\
-4. Jam bergeser & Log \texttt{poll\_fenced} dan metrik \texttt{bnpb\_poll\_fenced\_total} & Menunggu uji tiga node\\
+1. Tiga instance di node berbeda & \texttt{kubectl get pods -o wide} & Tiga instance berjalan di dua node (\bukti{m2-2026-11-14/README.md}). Menunggu uji tiga node\\
+2. Tiap sumber diambil tepat sekali & Log \texttt{poll\_leader\_acquired} semua instance dan log permintaan di \en{mock} & Lulus di dua node. Satu \en{leader} per sumber, jeda permintaan BMKG bermedian 2,11 detik, dan dua permintaan berdekatan selalu berasal dari \en{leader} yang sama\\
+3. \en{Leader} hilang & Waktu pergantian \en{leader} dan tidak adanya HazardEvent ganda & Lulus di dua node. Pod \en{leader} BMKG dihapus, instance lain menjadi \en{leader} pada detik yang sama, dan jeda polling terpanjang 2,65 detik tanpa data ganda\\
+4. Jam bergeser & Log \texttt{poll\_fenced} dan metrik \texttt{bnpb\_poll\_fenced\_total} & Skenario \texttt{clock-skew} Tester Agent menggeser jam satu node 300 detik tanpa data ganda dan tanpa polling berhenti. Menunggu uji tiga node\\
 5. VM \en{leader} dibekukan & \en{Leader} lama ditolak broker dan tidak memanggil sumber setelah bangun & Menunggu uji tiga node\\
-6. 10.000 VU dengan instance 3, 5, lalu 2 & Keluaran k6 dan error rate & Menunggu \en{load test}\\
-7. Kelipatan throughput & Throughput 1 dan 3 instance & Menunggu \en{load test}\\
-8. Ganti versi saat beban & Jumlah permintaan gagal selama \en{rolling update} & Tanpa beban k6 sudah 0 gagal dari 10.736 permintaan di cluster dua node (\bukti{m2-2026-11-07/README.md}). Uji dengan beban menunggu \en{load test}\\
+6. 10.000 VU dengan instance 3, 5, lalu 2 & Keluaran k6 dan error rate & Menunggu \en{load test} tiga node\\
+7. Kelipatan throughput & Throughput 1 dan 3 instance & Satu instance melayani 82 sampai 99 permintaan per detik pada 30 VU. Pengukuran tiga instance di dua node tidak sah karena node-c membeku pada setiap percobaan\\
+8. Ganti versi saat beban & Jumlah permintaan gagal selama \en{rolling update} & Lulus di dua node setelah perbaikan. Pada 40 VU, 0 dari 6.119 permintaan gagal selama ganti versi dan \texttt{rollout undo}\\
 \bottomrule
 \end{longtable}
 
-\pending{Isi kolom bukti dari uji tiga node dan \en{load test}.}
+Uji di dua node menemukan dua celah. Pertama, ketika produser periode lama memagari instance yang masih memegang partisi kontrol, loop polling berhenti tetapi partisi tetap di instance itu, sehingga PVMBG tidak diambil lebih dari 4 menit. Kini loop dijalankan ulang setelah \texttt{POLL\_RESET\_BACKOFF}. Jeda ini lebih panjang dari \en{session timeout}, sehingga instance yang memang sudah kehilangan partisi lebih dulu dicabut daripada memagari pemilik baru. Kedua, Client API memberi percobaan pertama ke Aggregator seluruh 1,5 detik, sehingga permintaan yang tertahan di pod yang sedang berhenti tidak menyisakan waktu untuk mencoba lagi. Kini percobaan pertama memakai 60\% batas waktu dan percobaan kedua membuka koneksi baru.
+
+\coderef{services/aggregator/internal/adapter/inbound/kafka/leader\_election.go}
+
+\pending{Isi kriteria 1, 4, 5, dan 6 dari uji tiga node, dan ulangi kriteria 7 di tiga node.}
 
 \subsection{Jawaban butir laporan}
 
@@ -117,4 +121,6 @@ Angka throughput bukan kapasitas maksimum cluster, karena Aggregator sengaja dib
 
 \coderef{scripts/loadtest/README.md}
 
-\pending{Isi hasil keempat skenario dari cluster tiga node.}
+Di dua node, cluster melayani 40 VU tanpa galat dengan p95 117 ms. Sebelum perbaikan admisi Client API, 100 VU membuat 96\% permintaan gagal dengan 503 karena antre sampai \en{timeout}. Setelah perbaikan, 100 VU dilayani tanpa galat sekitar 79 permintaan per detik. Skenario ganti versi lulus pada 40 VU, sedangkan skala selama beban dan perbandingan throughput belum punya hasil sah karena node-c membeku saat beban tinggi.
+
+\pending{Isi hasil skala selama beban dan throughput dari cluster tiga node, beserta jumlah VU tertinggi yang lulus.}

@@ -93,12 +93,17 @@ func (m *Metrics) ObserveProduced(topic string, err error) {
 type AdmissionSource interface {
 	InFlight(class string) int
 	Rejected(class, reason string) uint64
+	Limit() int
 }
 
 // WatchAdmission exposes bnpb_admission_in_flight per class and
 // bnpb_admission_rejected_total per class and reason. Values are read when Prometheus
 // scrapes, so admitting a request costs no metric update.
 func (m *Metrics) WatchAdmission(source AdmissionSource, classes, reasons []string) {
+	m.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Name: "bnpb_admission_limit", Help: "Request slots this instance currently admits; it shrinks when the Aggregator is overloaded.",
+		ConstLabels: prometheus.Labels{"service": serviceName},
+	}, func() float64 { return float64(source.Limit()) }))
 	for _, class := range classes {
 		m.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 			Name: "bnpb_admission_in_flight", Help: "Requests being served, per priority class.",

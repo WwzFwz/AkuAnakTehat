@@ -1,0 +1,5 @@
+{"time":"2026-11-14T03:44:16.502629296Z","level":"INFO","msg":"catalog_sent","service":"catalog-loader","records":30000,"correlation_id":"64f3d652-94e9-4e80-a40d-10d446b53961","elapsed_ms":4079}
+
+real	0m11.580s
+user	0m0.181s
+sys	0m0.290s

@@ -6,9 +6,11 @@ Kelompok mengerjakan dua dari tiga bonus, karena nilai akhir dibatasi 110. Bonus
 
 \subsection{Node pada host fisik berbeda}
 
-node-a berjalan di laptop pertama, sedangkan node-b dan node-c berjalan di laptop kedua. Kedua laptop terhubung ke satu \en{hotspot}, dan setiap VM memakai adaptor \en{bridged} dengan alamat tetap, sehingga lalu lintas antar-node melewati jaringan nyata. Opsi \texttt{-Bridge} dan \texttt{-Addresses} pada \texttt{scripts/cluster/create-vms.ps1} membuat VM dengan pengaturan ini.
+node-a dan node-c berjalan di laptop pertama, sedangkan node-b berjalan di laptop kedua. Kedua laptop terhubung ke satu jaringan Wi-Fi, dan setiap VM memakai adaptor \en{bridged} dengan alamat tetap di subnet privat, sehingga lalu lintas antar-node melewati jaringan nyata. Opsi \texttt{-Bridge} dan \texttt{-Addresses} pada \texttt{scripts/cluster/create-vms.ps1} membuat VM dengan pengaturan ini.
 
-Bukti yang dikumpulkan meliputi tampilan kedua host saat demo, latensi antar-node dan keterlambatan data pada jaringan nyata, serta pemutusan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua. Karena node-b dan node-c berada di laptop kedua, mematikan Wi-Fi laptop itu memutus dua node sekaligus. Akibatnya shard-2, yang kedua salinannya ada di node-b dan node-c, tidak terjangkau, dan Kafka yang kehilangan dua dari tiga broker berhenti menerima tulisan. Sistem diharapkan tetap menjawab pembacaan shard-1 dan shard-3 dengan penanda \texttt{partial}, membalas laporan lapangan dengan 503 alih-alih 202 palsu, lalu pulih sendiri setelah Wi-Fi menyala kembali. Uji kehilangan satu node pada P1 kriteria 4 tetap dilakukan dengan mematikan satu VM.
+Jaringan antar-laptop ternyata menentukan. Di Wi-Fi kampus, \en{ping} antar-laptop hanya 10 sampai 30 ms, tetapi aliran data dari node-a ke node-b hanya sekitar 50 KB/s, sedangkan antar-node di laptop yang sama 8 MB dalam 0,46 detik. Aliran selambat itu tidak cukup untuk replikasi Kafka dan PostgreSQL, sehingga uji dua host membutuhkan jaringan lain. \en{Hotspot} HP salah satu anggota juga memblokir koneksi antarperangkat (\bukti{m2-2026-11-14/README.md}).
+
+Bukti yang dikumpulkan meliputi tampilan kedua host saat demo, latensi antar-node dan keterlambatan data pada jaringan nyata, serta pemutusan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua. Mematikan Wi-Fi itu hanya memutus node-b. Shard-1 dan shard-2 masih punya salinan di node-a dan node-c, dan Kafka masih punya dua dari tiga broker, sehingga sistem diharapkan tetap menjawab lengkap dan menerima tulisan, lalu node-b menyusul sendiri setelah Wi-Fi menyala kembali.
 
 \coderef{scripts/cluster/create-vms.ps1}
 
@@ -22,4 +24,6 @@ Aggregator sengaja tidak memakai \en{autoscaler}, karena P2 kriteria 6 mengubah 
 
 \coderef{deploy/base/apps/client-api-autoscaling.yaml}
 
-\pending{Lampirkan grafik jumlah pod Client API dan pemakaian CPU selama \en{load test} naik dan turun.}
+Pada uji 14 November, CPU Client API melewati 70\% selama uji throughput 30 VU, lalu \en{autoscaler} menambah pod dari tiga ke empat, lalu lima. Setelah beban selesai, pod berkurang satu per menit kembali ke tiga (\bukti{m2-2026-11-14/hpa.txt}).
+
+\pending{Lampirkan grafik Grafana jumlah pod Client API dan pemakaian CPU selama \en{load test} naik dan turun.}

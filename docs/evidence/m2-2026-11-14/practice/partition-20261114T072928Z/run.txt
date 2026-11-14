@@ -1,0 +1,3 @@
+Latihan "partition": 1 langkah
+  - t+5s block_internode role= nodes=all
+Permintaan 2b5824cd1800 dikirim. Lihat hasil dengan: kubectl logs -n tester-agent -l app=tester-agent

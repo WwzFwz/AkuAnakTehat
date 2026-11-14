@@ -1,0 +1,29 @@
+NAME                                  READY   STATUS             RESTARTS       AGE     IP            NODE     NOMINATED NODE   READINESS GATES
+aggregator-5bb44fc688-pqdwz           1/1     Running            0              17m     10.42.2.193   node-c   <none>           <none>
+aggregator-5bb44fc688-vjzd9           1/1     Running            0              71m     10.42.0.52    node-a   <none>           <none>
+aggregator-5bb44fc688-zcwrk           1/1     Running            0              17m     10.42.2.192   node-c   <none>           <none>
+analytics-dashboard-b96548c96-2lkx8   1/1     Running            0              3h46m   10.42.0.26    node-a   <none>           <none>
+auth-service-698b6bbff8-hc85k         1/1     Running            0              159m    10.42.0.38    node-a   <none>           <none>
+auth-store-0                          1/1     Running            0              4h      10.42.0.22    node-a   <none>           <none>
+bmkg-mock-7669459dd4-vfvgk            1/1     Running            0              4h      10.42.0.8     node-a   <none>           <none>
+client-api-764bf657d6-mlg5v           1/1     Running            0              60m     10.42.2.186   node-c   <none>           <none>
+client-api-764bf657d6-xmn22           1/1     Running            0              64m     10.42.2.185   node-c   <none>           <none>
+dashboard-updater-58ccf4d885-fns24    1/1     Running            11 (71m ago)   4h      10.42.0.9     node-a   <none>           <none>
+feed-connector-57d5dbb574-4fz6w       1/1     Running            0              127m    10.42.0.45    node-a   <none>           <none>
+fire-processor-f87fb6bcf-j6bz7        0/1     CrashLoopBackOff   36 (57s ago)   4h      10.42.0.12    node-a   <none>           <none>
+grafana-7dd9fd5447-6w9lr              1/1     Running            0              4h      10.42.0.11    node-a   <none>           <none>
+jaeger-947f69c58-l48j8                1/1     Running            0              4h      10.42.0.13    node-a   <none>           <none>
+kafka-0                               1/1     Running            0              60m     10.42.2.189   node-c   <none>           <none>
+kafka-1                               1/1     Running            0              4h      10.42.0.23    node-a   <none>           <none>
+notifier-7d79b89f6-72k8k              1/1     Running            12 (71m ago)   4h      10.42.0.14    node-a   <none>           <none>
+pemda-portal-57cd6ff9bf-kb45j         1/1     Running            17 (67m ago)   175m    10.42.0.35    node-a   <none>           <none>
+pg-shard-1-0                          1/1     Running            0              14m     10.42.2.195   node-c   <none>           <none>
+pg-shard-1-1                          1/1     Running            0              4h      10.42.0.24    node-a   <none>           <none>
+pg-shard-2-0                          1/1     Running            0              14m     10.42.2.194   node-c   <none>           <none>
+pg-shard-3-0                          1/1     Running            0              4h      10.42.0.25    node-a   <none>           <none>
+prometheus-6c696c59f7-ppdfs           1/1     Running            0              4h      10.42.0.15    node-a   <none>           <none>
+pvmbg-mock-6f77dc6987-gpnvb           1/1     Running            0              4h      10.42.0.16    node-a   <none>           <none>
+sensor-adapter-74f5bb4c4d-8c9bk       1/1     Running            0              33m     10.42.2.191   node-c   <none>           <none>
+sensor-pantai-56d6d958d4-mqtgr        1/1     Running            0              45m     10.42.2.190   node-c   <none>           <none>
+traefik-8848974b9-hmzb4               1/1     Running            0              3h27m   10.42.0.27    node-a   <none>           <none>
+traefik-8848974b9-lc6tt               1/1     Running            0              4h      10.42.0.17    node-a   <none>           <none>

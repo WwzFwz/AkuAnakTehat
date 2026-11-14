@@ -1,0 +1,13 @@
+# P1.3 with aggregator and client-api fix-20261114c, 05:38:40
+pg-shard-2 down at 05:38:56
+client-api /v1/hazards 200 1.472638s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source
+client-api /v1/hazards 503 1.510114s | {'error': 'dependency_unavailable'} | records: 0
+client-api /v1/hazards 503 1.511633s | {'error': 'dependency_unavailable'} | records: 0
+client-api /v1/hazards 200 0.074063s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source
+client-api /v1/hazards 200 0.563923s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source
+client-api /v1/hazards 503 1.510993s | {'error': 'dependency_unavailable'} | records: 0
+client-api /v1/hazards 200 1.502905s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source
+client-api /v1/hazards 200 1.463821s | {'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source
+client-api /v1/hazards 503 1.507727s | {'error': 'dependency_unavailable'} | records: 0
+client-api /v1/hazards 503 1.510074s | {'error': 'dependency_unavailable'} | records: 0
+pod/pg-shard-2-0 condition met

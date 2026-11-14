@@ -1,0 +1,40 @@
+# 2026-11-14T03:43:32Z node-a and node-c on Dzaky's laptop, overlay two-node-ac
+NAME     STATUS   ROLES                  AGE   VERSION        INTERNAL-IP     EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION      CONTAINER-RUNTIME         NODE
+node-a   Ready    control-plane,master   40h   v1.31.6+k3s1   192.168.77.11   <none>        Ubuntu 24.04.5 LTS   6.8.0-149-generic   containerd://2.0.2-k3s2   a
+node-c   Ready    <none>                 40h   v1.31.6+k3s1   192.168.77.13   <none>        Ubuntu 24.04.5 LTS   6.8.0-149-generic   containerd://2.0.2-k3s2   c
+
+POD                                   STATUS      NODE     RESTARTS
+aggregator-7b9cd6b46d-h6j59           Running     node-c   7
+aggregator-7b9cd6b46d-pvx29           Running     node-a   7
+aggregator-7b9cd6b46d-zc7wp           Running     node-c   7
+aggregator-migrate-d56fh              Succeeded   node-c   0
+analytics-dashboard-b96548c96-2lkx8   Running     node-a   0
+auth-service-99758d846-h9pw9          Running     node-a   0
+auth-store-0                          Running     node-a   0
+bmkg-mock-7669459dd4-vfvgk            Running     node-a   0
+client-api-7dcb5d8cd6-jmrck           Running     node-c   0
+client-api-7dcb5d8cd6-rtz92           Running     node-c   0
+dashboard-updater-58ccf4d885-fns24    Running     node-a   0
+feed-connector-57d5dbb574-gdhxc       Running     node-a   0
+fire-processor-f87fb6bcf-j6bz7        Running     node-a   0
+grafana-7dd9fd5447-6w9lr              Running     node-a   0
+jaeger-947f69c58-l48j8                Running     node-a   0
+kafka-0                               Running     node-c   1
+kafka-1                               Running     node-a   0
+kafka-topics-85kzv                    Succeeded   node-c   0
+notifier-7d79b89f6-72k8k              Running     node-a   0
+pemda-portal-57cd6ff9bf-6wx4g         Running     node-c   0
+pg-shard-1-0                          Running     node-c   0
+pg-shard-1-1                          Running     node-a   0
+pg-shard-2-0                          Running     node-c   0
+pg-shard-3-0                          Running     node-a   0
+prometheus-6c696c59f7-ppdfs           Running     node-a   0
+pvmbg-mock-6f77dc6987-gpnvb           Running     node-a   0
+sensor-adapter-7fcc8884d4-fxptt       Running     node-c   0
+sensor-pantai-84d8b54bb9-z9jvn        Running     node-c   0
+traefik-8848974b9-lc6tt               Running     node-a   0
+traefik-8848974b9-xf4rz               Running     node-c   0
+
+NAME     CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+node-a   3558m        88%      2899Mi          58%         
+node-c   1994m        66%      1648Mi          47%         

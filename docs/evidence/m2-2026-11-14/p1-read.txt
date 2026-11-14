@@ -1,0 +1,17 @@
+== all shards up 04:11:11
+-- /v1/hazards?limit=50
+{'next_cursor': 'eyJvY2N1cnJlZF9hdCI6IjIwMjctMDctMThUMTE6MDk6MDBaIiwiaGF6YXJkX2lkIjoiZTgwYjE0YWUtZjQwMC01YzlmLTg2NzgtZTMxMWYxODMyYzAyIn0', 'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'DOWN', 'stale_since': '2026-11-14T04:01:44.521429Z'}, {'source': 'SENSOR_PANTAI', 'status': 'HEALTHY'}], 'partial': False, 'unavailable_units': []} | records: 50
+-- /internal/audit/events?limit=50
+{'next_cursor': 'eyJpIjoiMjAyNi0xMS0xNFQwMzo0MDoyNC4xMzE1OThaIiwiaCI6IjhkYzBhZjUyLTQ0YzItNWNlYy1iYzkzLWQ4MDY1OWE3NzU1YyJ9', 'partial': False, 'unavailable_units': []} | records: 50
+== pg-shard-2-0 deleted and statefulset scaled to 0 at 04:11:11
+pod gone after 16 s
+-- /v1/hazards?limit=50
+{'error': 'dependency_unavailable'} | records: 0
+-- /internal/audit/events?limit=50
+{'next_cursor': 'eyJpIjoiMjAyNi0xMS0xNFQwMzo0MDoyNS4wMTI5MDhaIiwiaCI6ImI3NGFjOGQ0LTY4MGYtNTE3OC05OWI0LWFkMzAxZTRiNGM5ZCJ9', 'partial': True, 'unavailable_units': ['shard-2']} | records: 50
+== restored at 04:11:30
+pod/pg-shard-2-0 condition met
+-- /v1/hazards?limit=50
+{'next_cursor': 'eyJvY2N1cnJlZF9hdCI6IjIwMjctMDctMjdUMTg6MzE6MDBaIiwiaGF6YXJkX2lkIjoiNTEzZGRiZDItNTI5Zi01OWM4LTkzOTgtYmFiNjg3YWUxOGU3In0', 'sources': [{'source': 'BMKG', 'status': 'HEALTHY'}, {'source': 'PVMBG', 'status': 'HEALTHY'}, {'source': 'SATELIT', 'status': 'HEALTHY'}, {'source': 'SENSOR_PANTAI', 'status': 'HEALTHY'}], 'partial': False, 'unavailable_units': []} | records: 50
+-- /internal/audit/events?limit=50
+{'next_cursor': 'eyJpIjoiMjAyNi0xMS0xNFQwMzo0MDoyNC4xMzE1OThaIiwiaCI6IjhkYzBhZjUyLTQ0YzItNWNlYy1iYzkzLWQ4MDY1OWE3NzU1YyJ9', 'partial': False, 'unavailable_units': []} | records: 50

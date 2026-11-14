@@ -1,0 +1,51 @@
+
+
+  █ THRESHOLDS 
+
+    auth_error_rate
+    ✓ 'rate<0.01' rate=0.00%
+
+    controlled_429
+    ✓ 'count>=0' count=0
+
+    successful_requests
+    ✓ 'count>0' count=2559
+
+    system_error_rate
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 2559    33.655143/s
+    checks_succeeded...: 100.00% 2559 out of 2559
+    checks_failed......: 0.00%   0 out of 2559
+
+    ✓ sustained request returns data or controlled rejection
+
+    CUSTOM
+    auth_error_rate................: 0.00%  0 out of 114
+    business_latency...............: avg=60.34ms min=15.63ms  med=50.21ms max=620.71ms p(90)=94.06ms p(95)=116.63ms p(99)=240.73ms
+    business_requests..............: 2559   33.655143/s
+    controlled_429.................: 0      0/s
+    successful_requests............: 2559   33.655143/s
+    system_error_rate..............: 0.00%  0 out of 2559
+
+    HTTP
+    http_req_duration..............: avg=57.84ms min=524.59µs med=49.05ms max=620.71ms p(90)=92.67ms p(95)=115.17ms p(99)=238.51ms
+      { expected_response:true }...: avg=57.84ms min=524.59µs med=49.05ms max=620.71ms p(90)=92.67ms p(95)=115.17ms p(99)=238.51ms
+    http_req_failed................: 0.00%  0 out of 2673
+    http_reqs......................: 2673   35.154434/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.06s   min=1.01s    med=1.05s   max=1.62s    p(90)=1.09s   p(95)=1.11s    p(99)=1.24s   
+    iterations.....................: 2559   33.655143/s
+    vus............................: 4      min=2         max=40
+    vus_max........................: 40     min=40        max=40
+
+    NETWORK
+    data_received..................: 26 MB  346 kB/s
+    data_sent......................: 1.5 MB 19 kB/s
+
+
+

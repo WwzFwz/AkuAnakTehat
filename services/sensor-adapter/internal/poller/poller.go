@@ -41,11 +41,23 @@ type Publisher interface {
 	Ingest(ctx context.Context, messages []Message) error
 }
 
+// Position is where reading stopped and the sensor clock (generated_at) seen there.
+// The clock tells a restarted sensor, whose cursors start over, from one with no
+// new data, since both answer an old cursor with no items and no next cursor.
+type Position struct {
+	Cursor      string
+	GeneratedAt time.Time
+}
+
 // CursorStore keeps the read position between restarts.
 type CursorStore interface {
-	Load() (string, error)
-	Save(cursor string) error
+	Load() (Position, error)
+	Save(position Position) error
 }
+
+// restartTolerance is how far the sensor clock may step back before the sensor is
+// taken as restarted. Its generated_at only moves forward while it runs.
+const restartTolerance = time.Minute
 
 // Recorder receives the numbers of docs/api/metrics.md.
 type Recorder interface {
@@ -88,16 +100,18 @@ type Poller struct {
 	network    contract.Network
 	stationsAt time.Time
 	cursor     string
-	reported   reported
+	// generatedAt is the latest sensor clock delivered, to notice a restarted sensor.
+	generatedAt time.Time
+	reported    reported
 }
 
 // Run polls until ctx ends.
 func (p *Poller) Run(ctx context.Context) error {
-	cursor, err := p.Cursor.Load()
+	position, err := p.Cursor.Load()
 	if err != nil {
 		p.Logger.Warn("cursor_unreadable", "detail", err.Error())
 	}
-	p.cursor = cursor
+	p.cursor, p.generatedAt = position.Cursor, position.GeneratedAt
 	for {
 		wait := p.cycle(ctx)
 		p.report(ctx)
@@ -131,7 +145,29 @@ func (p *Poller) cycle(ctx context.Context) time.Duration {
 	}
 	p.Breaker.Success()
 	p.Recorder.Request("ok")
+	if p.sensorRestarted(page) {
+		return p.Settings.MinGap
+	}
 	return p.deliver(ctx, page)
+}
+
+// sensorRestarted starts reading from the beginning when the sensor clock went back.
+// A restarted sensor numbers its cursors from zero, so the stored cursor points past
+// all its data and every answer would be empty for good. A cursor stored without a
+// clock, by an older adapter, cannot be checked; an empty answer to it is read again
+// from the start once, which also learns the clock.
+func (p *Poller) sensorRestarted(page contract.Page) bool {
+	wentBack := !p.generatedAt.IsZero() && !page.GeneratedAt.IsZero() && page.GeneratedAt.Before(p.generatedAt.Add(-restartTolerance))
+	unchecked := p.generatedAt.IsZero() && p.cursor != "" && len(page.Items) == 0 && page.NextCursor == ""
+	if !wentBack && !unchecked {
+		return false
+	}
+	p.Logger.Warn("sensor_restarted", "last_generated_at", p.generatedAt, "generated_at", page.GeneratedAt)
+	p.cursor, p.generatedAt = "", time.Time{}
+	if err := p.Cursor.Save(Position{}); err != nil {
+		p.Logger.Warn("cursor_save_failed", "detail", err.Error())
+	}
+	return true
 }
 
 func (p *Poller) refreshStations(ctx context.Context) {

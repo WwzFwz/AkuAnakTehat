@@ -7,6 +7,6 @@ $env:GOCACHE = Join-Path $repoRoot '.local/go-cache'
 $env:GOMODCACHE = Join-Path $repoRoot '.local/go-mod-cache'
 Push-Location $repoRoot
 try {
-    go run ./scripts/secrets/generate.go
+    go run ./scripts/secrets/generate.go @args
     if ($LASTEXITCODE -ne 0) { throw 'Secret bootstrap failed.' }
 } finally { Pop-Location }

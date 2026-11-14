@@ -1,0 +1,12 @@
+## health 07:14:49
+pods not ready: fire-processor-f87fb6bcf-j6bz7(0/1,CrashLoopBackOff) 
+nodes: node-a=Ready node-c=Ready 
+GET /v1/hazards 200 0.062278s
+GET /v1/hazards 200 0.051797s
+GET /v1/hazards 200 0.044463s
+leader lines:
+  pod/aggregator-5bb44fc688-pqdwz {"time":"2026-11-14T07:12:28.176850121Z","level":"INFO","msg":"poll_leader_acquired","service":"aggregator","source":"PVMBG"}
+  pod/aggregator-5bb44fc688-vjzd9 {"time":"2026-11-14T07:12:23.530193035Z","level":"INFO","msg":"poll_leader_acquired","service":"aggregator","source":"PVMBG"}
+  pod/aggregator-5bb44fc688-vjzd9 {"time":"2026-11-14T07:12:27.600000439Z","level":"INFO","msg":"poll_leader_released","service":"aggregator","source":"PVMBG"}
+/seismic-events: 171 requests from 07:08:50 to 07:14:48, gap min 1.92s median 2.10s max 2.77s, gaps under 1s: 0
+/volcanic-reports: 69 requests from 07:08:53 to 07:14:46, gap min 2.71s median 5.32s max 7.72s, gaps under 1s: 0

@@ -1,0 +1,90 @@
+# P3.4 through Client API with aggregator fix-20261114e, 06:05:47
+before:
+open PVMBG: 85 {'schema_incompatible: volcano_id': 30, 'truncated': 8, 'too_deep': 8, 'invalid_utf8': 7, 'oversized': 8, 'held_behind': 13, 'schema_incompatible: alert_level': 11}
+after 30 s of rename and 30 s of type_change:
+open PVMBG: 115 {'schema_incompatible: volcano_id': 30, 'truncated': 8, 'too_deep': 8, 'invalid_utf8': 7, 'oversized': 8, 'held_behind': 13, 'schema_incompatible: alert_level': 41}
+deployment "aggregator" successfully rolled out
+reprocess in batches of 10 through Client API:
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":105,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.514813s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":107,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.852823s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":97,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.877559s
+{"selected":10,"recovered":4,"still_unprocessed":6,"remaining":87,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.383843s
+{"selected":10,"recovered":6,"still_unprocessed":4,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.556126s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.634629s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.525794s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.535131s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.574457s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.461128s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.477298s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.592050s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.583423s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.443532s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.597030s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.478558s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.505238s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.559256s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.507427s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.509094s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.734579s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.572180s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.512286s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.709271s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.435022s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.503184s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.553883s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.522526s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.498216s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.562004s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.480503s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.512289s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.484496s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.537950s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.551257s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.493557s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":69,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.600289s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.530247s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.454400s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":77,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.547129s
+after:
+open PVMBG: 115 {'schema_incompatible: volcano_id': 30, 'truncated': 8, 'too_deep': 8, 'invalid_utf8': 7, 'oversized': 8, 'held_behind': 23, 'schema_incompatible: alert_level': 31}
+cross-shard duplicate check done

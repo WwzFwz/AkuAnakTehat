@@ -19,6 +19,7 @@ func (s Service) List(ctx context.Context, filter HazardFilter) (HazardPage, err
 	if err != nil {
 		return HazardPage{}, err
 	}
+	statuses := s.statusesAsync(ctx)
 	pages := s.Store.ListPerUnit(ctx, normalized)
 	unavailable := UnavailableUnits(pages)
 	if len(unavailable) == len(pages) {
@@ -29,7 +30,7 @@ func (s Service) List(ctx context.Context, filter HazardFilter) (HazardPage, err
 		return HazardPage{}, err
 	}
 	page.Partial, page.UnavailableUnits = len(unavailable) > 0, unavailable
-	page.Sources = s.sourcesFor(ctx, normalized.Type)
+	page.Sources = sourcesOf(<-statuses, normalized.Type)
 	return page, nil
 }
 
@@ -65,19 +66,32 @@ func (s Service) Get(ctx context.Context, id string) (HazardDetail, error) {
 	if !ValidHazardID(id) {
 		return HazardDetail{}, ErrNotFound
 	}
+	statuses := s.statusesAsync(ctx)
 	event, err := s.Store.Get(ctx, id)
 	if err != nil {
 		return HazardDetail{}, classify(err)
 	}
-	return HazardDetail{Event: event, Sources: s.sourcesFor(ctx, event.Type)}, nil
+	return HazardDetail{Event: event, Sources: sourcesOf(<-statuses, event.Type)}, nil
 }
 
-// sourcesFor is best effort: freshness metadata must never hide data that was read.
-func (s Service) sourcesFor(ctx context.Context, hazardType string) []SourceStatus {
-	statuses, err := s.Store.SourceStatuses(ctx)
-	if err != nil {
-		return []SourceStatus{}
-	}
+// statusesAsync reads source freshness while the hazards are read. Both reads wait for
+// a silent shard, so running them one after the other would spend two unit timeouts
+// and push a partial answer past the Client API deadline. The buffered channel lets
+// the reader finish even when the caller has already returned an error.
+func (s Service) statusesAsync(ctx context.Context) <-chan []SourceStatus {
+	result := make(chan []SourceStatus, 1)
+	go func() {
+		statuses, err := s.Store.SourceStatuses(ctx)
+		if err != nil {
+			statuses = nil
+		}
+		result <- statuses
+	}()
+	return result
+}
+
+// sourcesOf is best effort: freshness metadata must never hide data that was read.
+func sourcesOf(statuses []SourceStatus, hazardType string) []SourceStatus {
 	wanted := hazard.SourceOf(hazardType)
 	result := []SourceStatus{}
 	for _, status := range statuses {

@@ -1,0 +1,2 @@
+# critical alerts created while cli-1 was connected and the backlog was delivered (after 05:06:45 UTC)
+device connected 05:01:58, receipts 1943, live critical 0

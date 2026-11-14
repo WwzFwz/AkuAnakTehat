@@ -21,8 +21,14 @@ Bootstrap kredensial pengembangan per service, tanpa hardcoded secret.
 
 - Menghasilkan env/<service>.env, data client, dan pasangan Ed25519 di env/keys.
 - Private key memakai Ed25519 PKCS8 PEM dan public key memakai PKIX PEM.
-- env/clients.json adalah array {client_id, secret_hash, scopes}; secret_hash SHA-256 lowercase hex. Media mendapat hazard:read:summary; field-team dan bnpb-ops juga mendapat hazard:read:raw.
-- env/demo-clients.json menyimpan client_id, client_secret, scopes untuk demo lokal. env/demo.env memuat BMKG_API_KEY, PVMBG_TOKEN, PVMBG_ADMIN_KEY, dan INTERNAL_KEY.
+- env/clients.json adalah array {client_id, secret_hash, scopes}; secret_hash SHA-256 lowercase hex. Media mendapat hazard:read:summary. field-team juga mendapat hazard:read:raw, field-report:write, dan alert:read. bnpb-ops juga mendapat hazard:read:raw, ops:failed:read, dan ops:failed:write.
+- env/demo-clients.json menyimpan client_id, client_secret, scopes untuk demo lokal. env/demo.env memuat BMKG_API_KEY, PVMBG_TOKEN, PVMBG_ADMIN_KEY, INTERNAL_KEY, ANALYTICS_KEY, dan AUDIT_TOKEN.
+
+## Melengkapi env dari M1
+
+Set env yang dibuat sebelum M2 tidak memuat ANALYTICS_KEY, AUDIT_TOKEN, SHARD_n_DATABASE_URL, dan scope M2, sehingga generator biasa menolaknya dan deploy gagal di Aggregator. Jalankan `sh scripts/secrets/generate.sh -upgrade` atau `powershell -NoProfile -File scripts/secrets/generate.ps1 -upgrade`. Mode ini hanya menambahkan entri yang hilang: ANALYTICS_KEY dan AUDIT_TOKEN diambil dari berkas yang sudah memilikinya atau dibuat baru dengan nilai yang sama di aggregator.env dan demo.env, URL shard dibangun dari kredensial di postgres.env, dan scope klien dilengkapi. Nilai yang sudah ada tidak diubah dan tidak dicetak. Entri yang harus cocok dengan secret lain, seperti kunci mock, tidak ditebak, jadi generator tetap berhenti bila entri itu hilang.
+
+Setelah upgrade, jalankan ulang `sh scripts/deploy/deploy.sh` supaya Secret di cluster ikut berisi nilai baru, lalu restart Auth Service bila scope berubah.
 
 ## Dependensi
 

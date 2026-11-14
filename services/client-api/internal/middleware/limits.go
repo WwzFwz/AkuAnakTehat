@@ -78,6 +78,9 @@ func (l *Limits) Rejected(class, reason string) uint64 {
 // InFlight is the number of requests of class being served now.
 func (l *Limits) InFlight(class string) int { return l.admission.InFlight(class) }
 
+// Limit is the number of request slots admitted now.
+func (l *Limits) Limit() int { return l.admission.Limit() }
+
 func (l *Limits) reject(class string, reason RejectReason) RejectReason {
 	l.mu.Lock()
 	defer l.mu.Unlock()

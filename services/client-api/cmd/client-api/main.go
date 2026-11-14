@@ -51,7 +51,9 @@ func main() {
 	defer reports.Close()
 	extras := httpapi.Extras{Reports: reports, Ops: upstream}
 	paging := httpapi.Paging{Default: c.PageDefault, Max: c.PageMax}
-	limits := middleware.New(c.Rate, c.Burst, middleware.NewAdmission(c.Concurrent, c.Reserved))
+	admission := middleware.NewAdmission(c.Concurrent, c.Reserved)
+	upstream.Observe = admission.Observe
+	limits := middleware.New(c.Rate, c.Burst, admission)
 	metrics.WatchAdmission(limits, middleware.Classes, middleware.RejectReasons)
 	routes := observability.WithMetricsRoute(metrics, httpapi.NewWithExtras(app, verifier, limits, paging, extras))
 	handler := observability.Middleware(log, metrics, routes)

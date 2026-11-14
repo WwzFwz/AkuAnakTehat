@@ -1,0 +1,10 @@
+{
+  "critical_alerts": 3,
+  "confirmed": 3,
+  "missing_receipts": [],
+  "p50_seconds": 4994.025605,
+  "p95_seconds": 5270.429915,
+  "max_seconds": 5270.429915,
+  "within_slo": 0,
+  "slo_seconds": 5.0
+}

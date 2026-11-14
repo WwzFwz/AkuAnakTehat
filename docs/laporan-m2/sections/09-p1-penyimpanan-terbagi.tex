@@ -68,9 +68,9 @@ Satu PostgreSQL dengan \en{replica} di setiap node & Tidak ada pembagian, karena
 Kriteria & Bukti & Status\\
 \midrule
 \endhead
-1. Katalog dimuat tanpa satu node memegang semua data & Jumlah baris per shard dan lokasi beberapa HazardEvent dari Audit API & Menunggu uji tiga node\\
-2. Ketidakmerataan dan lonjakan & Metrik \texttt{bnpb\_shard\_hazard\_rows} dan beban tiap node saat katalog dimuat dan saat lonjakan & Menunggu uji tiga node\\
-3. Baca lintas shard & Jawaban \texttt{/v1/hazards} gabungan ketiga shard dan jawaban \texttt{partial} saat shard dimatikan & Gabungan ketiga shard teramati di cluster dua node (\bukti{m2-2026-11-07/README.md}). Jawaban \texttt{partial} menunggu uji tiga node\\
+1. Katalog dimuat tanpa satu node memegang semua data & Jumlah baris per shard dan bagian data tiap node dari \texttt{report\_distribution.py} & Teramati di dua node. Katalog sintetis 30.000 gempa tersimpan dalam sekitar 9 menit, dan dari 66.669 HazardEvent node-a memegang 66,5\% serta node-c 67,2\% (\bukti{m2-2026-11-14/README.md}). Ulang di tiga node\\
+2. Ketidakmerataan dan lonjakan & Jumlah baris per shard dan beban tiap node saat lonjakan & Teramati di dua node. Lonjakan 5.000 gempa di Selatan Jawa terbagi 1.657, 1.687, dan 1.691 ke ketiga shard, dengan CPU node-a 77\% dan node-c 53\%\\
+3. Baca lintas shard & Jawaban \texttt{/v1/hazards} gabungan ketiga shard dan jawaban \texttt{partial} saat shard dimatikan & Lulus di dua node setelah perbaikan. Saat shard 2 mati, 8 dari 8 permintaan dijawab 200 dengan \texttt{partial: true} dan \texttt{unavailable\_units} berisi \texttt{shard-2} dalam 0,06 sampai 0,57 detik\\
 4. Node dimatikan dan datanya dihapus & Checksum Audit API sebelum dan sesudah, dibandingkan dengan checksum asisten & Menunggu uji tiga node\\
 5. Node baru ikut menanggung data & Penempatan shard sebelum dan sesudah \texttt{replace-node.sh} & Menunggu uji tiga node\\
 6. Tahan kehilangan node berikutnya & Ulangi kriteria 4 pada node lain & Menunggu uji tiga node\\
@@ -78,7 +78,11 @@ Kriteria & Bukti & Status\\
 \bottomrule
 \end{longtable}
 
-\pending{Isi kolom bukti dengan tangkapan layar, log, dan hasil ukur dari uji tiga node.}
+Uji di dua node menemukan bahwa \en{shard} yang mati tidak menolak koneksi, tetapi diam. Akibatnya setiap pembacaan menunggu penuh batas waktunya, dan pembacaan status sumber menunggu sekali lagi sesudahnya. Jawaban \texttt{partial} baru siap setelah sekitar 2 detik, padahal Client API hanya menunggu 1,5 detik, sehingga klien menerima 503. Kini status sumber dibaca bersamaan dengan data, dan salinan \en{shard} yang baru saja tidak menjawab dilewati selama 2 detik sebelum satu permintaan mencobanya lagi. Shard yang mati hanya memperlambat satu permintaan setiap 2 detik.
+
+\coderef{services/aggregator/internal/adapter/outbound/postgres/read.go}
+
+\pending{Ulangi kriteria 1 sampai 3 di tiga node, isi kriteria 4 sampai 6, dan lampirkan tangkapan layar \en{dashboard} analitik untuk kriteria 7.}
 
 \subsection{Jawaban butir laporan}
 

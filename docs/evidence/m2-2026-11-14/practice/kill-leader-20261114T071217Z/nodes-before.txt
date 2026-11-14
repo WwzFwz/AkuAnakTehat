@@ -1,0 +1,3 @@
+NAME     STATUS   ROLES                  AGE   VERSION        INTERNAL-IP     EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION      CONTAINER-RUNTIME
+node-a   Ready    control-plane,master   43h   v1.31.6+k3s1   192.168.77.11   <none>        Ubuntu 24.04.5 LTS   6.8.0-149-generic   containerd://2.0.2-k3s2
+node-c   Ready    <none>                 43h   v1.31.6+k3s1   192.168.77.13   <none>        Ubuntu 24.04.5 LTS   6.8.0-149-generic   containerd://2.0.2-k3s2

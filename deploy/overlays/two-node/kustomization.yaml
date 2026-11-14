@@ -1,0 +1,21 @@
+# Temporary trial on two nodes while node-c is not available. Not for the demo:
+# Kafka keeps two brokers with replication factor 2, and shards 2 and 3 keep one copy.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../demo
+patches:
+  - target: { kind: StatefulSet, name: kafka }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 2 }
+  - target: { kind: StatefulSet, name: "pg-shard-(2|3)" }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+  - target: { kind: ConfigMap, name: kafka-config }
+    patch: |-
+      - { op: replace, path: /data/KAFKA_DEFAULT_REPLICATION_FACTOR, value: "2" }
+      - { op: replace, path: /data/KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "2" }
+      - { op: replace, path: /data/KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "2" }
+  - target: { kind: Job, name: kafka-topics }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/env/1/value, value: "2" }

@@ -1,61 +1,64 @@
-# Rencana uji dua laptop
+# Rencana uji tiga node
 
-Urutan sesi uji cluster tiga node bersama, dari persiapan sampai bukti tersimpan. Laptop 1 adalah ASUS ROG Flow X16 milik Dzaky, yang menjalankan node-a dan k6. Laptop 2 adalah ASUS TUF A14 milik Alfansya, yang menjalankan node-b dan node-c. Semua bukti disimpan di `docs/evidence/m2-<tanggal>/`.
+Rencana sesi berikutnya, saat ketiga node berjalan bersama. Uji yang tidak membutuhkan tiga node sudah dijalankan pada [14 November](../../docs/evidence/m2-2026-11-14/README.md) di node-a dan node-c, jadi sesi ini hanya menjalankan sisanya. Semua bukti disimpan di `docs/evidence/m2-<tanggal>/`.
 
-## Sebelum bertemu
+## Topologi
 
-| Siapa | Langkah |
-| --- | --- |
-| Alfansya | Pasang VirtualBox 7.2. Salin ISO `ubuntu-24.04.5-live-server-amd64.iso` dan kunci publik `bnpb_ed25519.pub` dari Dzaky. Tarik `main` terbaru |
-| Dzaky | Hapus VM host-only lama (`VBoxManage unregistervm bnpb-node-a --delete`, begitu juga node-b). Bangun arsip image dari `main` terbaru dengan `sh scripts/deploy/build-images.sh save bnpb-images.tar`. Pasang k6 native |
-| Keduanya | Matikan Docker Desktop dan tutup aplikasi lain sebelum menyalakan VM. Siapkan hotspot HP dan colok charger |
+| Node | Laptop | Alamat cluster | Keterangan |
+| --- | --- | --- | --- |
+| node-a | Dzaky (ASUS ROG Flow X16) | 192.168.77.11 | Control plane, juga menjalankan k6 |
+| node-c | Dzaky | 192.168.77.13 | |
+| node-b | Alfansya (ASUS TUF A14) | 192.168.77.12 | Satu-satunya node di host lain |
+
+Ketiga VM memakai adaptor *bridged* ke Wi-Fi dengan subnet privat 192.168.77.0/24. Subnet ini tidak pernah dibagikan DHCP jaringan mana pun, sehingga alamat node tidak bentrok dengan perangkat lain. Laptop Dzaky menjangkau cluster lewat *port forwarding* NAT VirtualBox di 127.0.0.1: SSH node-a di 22011, SSH node-c di 22013, API k3s di 6443, dan NodePort 30080, 30300, 30400, serta 30686. node-b dijangkau lewat node-a dengan `ssh -F C:/Users/ASUS/VMs/ssh_config node-b`.
+
+Letak shard `1=a,b 2=b,c 3=c,a` membuat setiap node memegang dua dari tiga shard. Kehilangan node-b masih menyisakan satu salinan setiap shard.
 
 ## 1. Jaringan
 
-1. Sambungkan kedua laptop ke hotspot HP, lalu jalankan `ipconfig` di keduanya untuk melihat subnet.
-2. Uji kedua laptop saling menjangkau dengan `ping <alamat-laptop-lain>`. Bila gagal, hotspot memblokir koneksi antarperangkat dan perlu diganti.
-3. Pilih tiga alamat di luar rentang DHCP hotspot, misalnya akhiran `.211` sampai `.213`, lalu catat di sini.
+Sesi 14 November menunjukkan bahwa laptop yang saling menjawab `ping` belum tentu bisa mengalirkan data. Di eduroam, ping antar-laptop 10 sampai 30 ms, tetapi aliran data hanya sekitar 50 KB/s, terlalu lambat untuk replikasi Kafka dan PostgreSQL. Hotspot HP Alfansya memblokir koneksi antarperangkat.
 
-## 2. VM dan k3s
+1. Sambungkan kedua laptop ke jaringan yang sama, utamakan hotspot HP Dzaky atau kabel LAN.
+2. Nyalakan ketiga VM, lalu pastikan node-a menjangkau node-b dengan `ping -c 5 192.168.77.12` dari node-a.
+3. Ukur aliran data dari node-a ke node-b: di node-b jalankan `nc -l 5001 | wc -c`, lalu di node-a `head -c 8000000 /dev/zero | nc -N 192.168.77.12 5001` sambil mengukur waktunya. Lanjutkan hanya bila lebih cepat dari 1 MB/s.
+
+## 2. Cluster
 
 | Siapa | Langkah |
 | --- | --- |
-| Dzaky | `powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <iso> -Only a -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses a=<alamat-a>` |
-| Alfansya | `powershell -NoProfile -File scripts/cluster/create-vms.ps1 -Iso <iso> -Only b,c -PublicKey <kunci.pub> -Bridge Wi-Fi -Addresses b=<alamat-b>,c=<alamat-c>` |
-| Dzaky | Setelah port 22 node-a menjawab, salin `scripts/cluster` ke node-a lalu `sudo sh install-k3s.sh <alamat-a>`. Simpan token join yang dicetak |
-| Alfansya | Di node-b dan node-c: `sudo sh join-node.sh <alamat-a> <token> <alamat-node-ini> b` (atau `c`) |
-| Dzaky | Ambil kubeconfig dari node-a, ganti `127.0.0.1` dengan alamat node-a, lalu pastikan ketiga node Ready dengan `kubectl get nodes -L bnpb.io/node -o wide` |
+| Alfansya | Nyalakan VM node-b. Alamatnya sudah 192.168.77.12 dan agen k3s mendaftar ulang sendiri |
+| Dzaky | Pastikan ketiga node Ready dengan `kubectl get nodes -L bnpb.io/node -o wide` |
+| Dzaky | Bangun arsip image dari `main` terbaru dengan `sh scripts/deploy/build-images.sh save bnpb-images.tar`, lalu impor di setiap node dengan `sudo k3s ctr images import bnpb-images.tar` |
+| Dzaky | Pastikan `iptables` node-b menunjuk ke `iptables-nft` secara relatif (`ls -l /usr/sbin/iptables`). Bila belum, jalankan `sudo ln -sfn iptables-nft /usr/sbin/iptables` supaya skenario `partition` Tester Agent bisa berjalan |
+| Dzaky | Deploy dengan `sh scripts/deploy/deploy.sh demo`, lalu simpan `kubectl get nodes,pods -o wide` sebagai `cluster-state.txt` |
 
-## 3. Image dan deploy
+Bila deploy gagal di Aggregator karena `ANALYTICS_KEY` atau `AUDIT_TOKEN` kosong, lengkapi env lokal dengan `sh scripts/secrets/generate.sh -upgrade` lalu ulangi deploy.
 
-1. Impor arsip image di setiap node dengan `sudo k3s ctr images import bnpb-images.tar`.
-2. Deploy dengan `sh scripts/deploy/deploy.sh demo`, lalu tunggu semua pod Running dengan `kubectl -n sistem-informasi-kebencanaan-bnpb get pods -o wide`.
-3. Muat katalog dengan `sh scripts/deploy/load-catalog.sh <katalog.csv> -format csv` atau katalog sintetis `sh scripts/deploy/load-catalog.sh -count 30000 -seed 42`.
-4. Buka dashboard analitik di port 30400 dan Grafana di port 30300 node-a.
-5. Simpan `kubectl get nodes,pods -o wide` sebagai `cluster-state.txt`.
+## 3. Uji yang tersisa
 
-## 4. Uji per kriteria
-
-Jalankan berurutan, karena beberapa uji meninggalkan keadaan yang dipakai uji berikutnya. Setelah setiap uji yang mengubah keadaan, jalankan `sh scripts/gameday/reset.sh`.
+Jalankan berurutan. Setelah setiap uji yang mengubah keadaan, tunggu semua pod Ready sebelum uji berikutnya.
 
 | Urutan | Kriteria | Perintah utama | Simpan sebagai |
 | --- | --- | --- | --- |
-| 1 | P1.1, P1.2 sebaran | `py scripts/gameday/report_distribution.py --output <bukti>/distribution.json` sebelum dan sesudah lonjakan `load-catalog.sh -count 5000 -spike-region "<wilayah>"`, ditambah tangkapan layar Grafana beban node | `distribution*.json`, gambar |
-| 2 | P1.3 baca lintas shard | Perintah P1 di README, termasuk satu shard dimatikan untuk `partial` | `p1-read.txt` |
-| 3 | P2.1 sampai P2.3 leader | `kubectl logs -l app.kubernetes.io/name=aggregator --prefix \| grep poll_leader_acquired`, lalu hapus pod leader | `p2-leader.txt` |
-| 4 | P2.4 jam bergeser | Perintah P2.4 di README pada node-b | `p2-clock.txt` |
-| 5 | P2.5 VM dibekukan | `sh scripts/gameday/freeze-node.sh bnpb-node-b 30` di laptop 2 saat node-b memegang leader | `p2-freeze.txt` |
-| 6 | P3 semua kriteria | Perintah P3 di README, dengan laporan dari `field-cli report` saat Aggregator di-scale ke 0 | `p3-*.txt` |
-| 7 | P5.1 jalur kritis | `field-cli alerts --device-id cli-1 --receipts-file receipts.jsonl` selama uji sensor, lalu `py scripts/gameday/reconcile_alerts.py --receipts receipts.jsonl --output <bukti>/alerts.json` | `alerts.json` |
-| 8 | P1.4 node dihapus | Di laptop 2: `VBoxManage controlvm bnpb-node-c poweroff` lalu `VBoxManage unregistervm bnpb-node-c --delete`. Bandingkan checksum Audit API sebelum dan sesudah | `p1-node-loss.txt` |
-| 9 | P1.5, P1.6 node baru | `kubectl delete node node-c`, buat ulang node-c, `join-node.sh ... c`, lalu `sh scripts/cluster/replace-node.sh c c`. Ulangi uji 8 pada node-b | `p1-replace.txt` |
-| 10 | P2.6 sampai P2.8 load test | Di laptop 1: `py scripts/loadtest/scale_during_load.py`, `throughput_ratio.py`, dan `rolling_update.py` sesuai README | folder `load`, `scale`, `throughput`, `rolling` |
-| 11 | Bonus autoscaling | Pantau `kubectl get hpa client-api -w` selama uji 10 | `hpa.txt`, gambar |
-| 12 | Bonus jaringan | Ukur `ping` antar-node, lalu matikan Wi-Fi laptop 2 sekitar 2 menit dan nyalakan lagi. Catat jawaban `partial`, 503 laporan lapangan, dan pemulihan | `bonus-network.txt` |
-| 13 | Tester Agent | `sh scripts/gameday/practice.sh <skenario> <bukti>/practice` untuk keenam skenario | folder `practice` |
+| 1 | P2.1 tiga instance di tiga node | `kubectl -n $NS get pods -l app.kubernetes.io/name=aggregator -o wide` | `p2-placement.txt` |
+| 2 | Bonus node di host berbeda | `ssh -F C:/Users/ASUS/VMs/ssh_config node-a ping -c 20 192.168.77.12`, lalu matikan Wi-Fi laptop Alfansya sekitar 2 menit dan nyalakan lagi. Catat jawaban `partial`, laporan lapangan, dan waktu pulih | `bonus-network.txt` |
+| 3 | P2.4 jam bergeser | Perintah P2.4 di README pada node-b, atau skenario `clock-skew` Tester Agent | `p2-clock.txt` |
+| 4 | P2.5 VM dibekukan | `sh scripts/gameday/freeze-node.sh bnpb-node-b 30` di laptop Alfansya saat node-b memegang leader | `p2-freeze.txt` |
+| 5 | P1.4 node dihapus | Di laptop Alfansya: `VBoxManage controlvm bnpb-node-b poweroff` lalu `VBoxManage unregistervm bnpb-node-b --delete`. Bandingkan checksum Audit API sebelum dan sesudah | `p1-node-loss.txt` |
+| 6 | P1.5, P1.6 node baru | `kubectl delete node node-b`, buat ulang node-b dengan `create-vms.ps1 -Only b`, `join-node.sh ... b`, lalu `sh scripts/cluster/replace-node.sh b b`. Ulangi urutan 5 pada node-c | `p1-replace.txt` |
+| 7 | P2.6 sampai P2.8 load test | Di laptop Dzaky: `py scripts/loadtest/scale_during_load.py`, `throughput_ratio.py`, dan `rolling_update.py` sesuai README. Catat jumlah VU yang dipakai | folder `load`, `scale`, `throughput`, `rolling` |
+| 8 | Tester Agent `wipe-node` | `sh scripts/gameday/practice.sh wipe-node <bukti>/practice` | folder `practice` |
 
-## 5. Penutup sesi
+## Catatan untuk Windows dan perangkat ini
 
-1. Jalankan `sh scripts/gameday/reset.sh`.
+- Git Bash mengubah argumen yang diawali `/` menjadi path Windows. Jalankan `kubectl exec ... /app` dan `practice.sh` dengan `MSYS_NO_PATHCONV=1`.
+- `practice.sh` hanya mengirim permintaan ke Tester Agent. Hasilnya muncul di log agen beberapa detik sampai menit kemudian, jadi ambil log dan periksa pemulihan sistem setelah skenario selesai.
+- Dua VM di laptop Dzaky berjalan di atas Hyper-V, dan node-c sempat NotReady berkali-kali karena *RCU stall* saat beban tinggi. Tutup aplikasi lain dan pantau `kubectl get nodes` selama load test. Hasil yang diambil saat node NotReady tidak dipakai sebagai bukti lulus.
+- Bila `kubectl exec` atau `kubectl logs` ke node-c menjawab 502 padahal node Ready, restart agen dengan `sudo systemctl restart k3s-agent` di node itu. Container tetap berjalan.
+- Kapasitas cluster dua laptop sekitar 80 permintaan per detik. Uji 10.000 VU di P2.6 hampir pasti tidak muat, jadi catat jumlah VU tertinggi yang lulus beserta batasannya.
+
+## Penutup sesi
+
+1. Kembalikan PVMBG Mock ke keadaan normal dan Aggregator ke tiga replika seperti di bagian pemulihan README.
 2. Commit folder bukti, lalu isi kolom bukti di laporan dan hapus kotak `\pending` yang sudah terjawab.
 3. Simpan VM dengan `VBoxManage controlvm <vm> savestate` di masing-masing laptop bila sesi dilanjutkan nanti.

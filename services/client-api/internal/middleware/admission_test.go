@@ -1,6 +1,67 @@
 package middleware
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+// overloadedAdmission has seen one overload signal at a fixed time.
+func overloadedAdmission(capacity, reserved int) (*Admission, *time.Time) {
+	now := time.Date(2026, 11, 14, 6, 0, 0, 0, time.UTC)
+	admission := NewAdmission(capacity, reserved)
+	admission.now = func() time.Time { return now }
+	admission.Observe(true)
+	return admission, &now
+}
+
+func TestOverloadTurnsMediaAwayBeforeFieldTeam(t *testing.T) {
+	admission, _ := overloadedAdmission(20, 9) // the limit drops to 10, Media keeps 1 slot
+	admission.Acquire(ClassMedia)
+
+	_, media := admission.Acquire(ClassMedia)
+	_, field := admission.Acquire(ClassField)
+
+	if media || !field || admission.Limit() != 10 {
+		t.Fatalf("media admitted %v, field admitted %v, limit %d", media, field, admission.Limit())
+	}
+}
+
+func TestOverloadNeverTakesTheReservedSlots(t *testing.T) {
+	admission, now := overloadedAdmission(10, 6)
+	for i := 0; i < 5; i++ {
+		*now = now.Add(2 * decreaseCooldown)
+		admission.Observe(true)
+	}
+
+	if admission.Limit() != 6 {
+		t.Fatalf("limit %d; want the 6 reserved slots", admission.Limit())
+	}
+}
+
+func TestBurstOfTimeoutsCutsTheLimitOnce(t *testing.T) {
+	admission, _ := overloadedAdmission(100, 20)
+	admission.Observe(true)
+	admission.Observe(true)
+
+	if admission.Limit() != 50 {
+		t.Fatalf("limit %d; want one cut to 50", admission.Limit())
+	}
+}
+
+func TestSuccessesGrowTheLimitSlowlyBackToCapacity(t *testing.T) {
+	admission, _ := overloadedAdmission(20, 2) // the limit drops to 10
+	for i := 0; i < 10; i++ {
+		admission.Observe(false)
+	}
+	afterOneRound := admission.Limit()
+	for i := 0; i < 1000; i++ {
+		admission.Observe(false)
+	}
+
+	if afterOneRound != 10 || admission.Limit() != 20 {
+		t.Fatalf("limit %d after 10 answers and %d after 1010; want about one slot per round, then capacity 20", afterOneRound, admission.Limit())
+	}
+}
 
 func TestUnknownSubjectGetsMediaClass(t *testing.T) {
 	class := ClassOf("load-test")

@@ -1,0 +1,8 @@
+== timing with pg-shard-2 down, 04:12:44
+client-api /v1/hazards 503 1.517586s
+audit events          200 0.551913s
+client-api /v1/hazards 401 0.012402s
+audit events          200 0.534553s
+client-api /v1/hazards 401 0.013953s
+audit events          200 0.522390s
+Error from server (NotFound): pods "pg-shard-2-0" not found

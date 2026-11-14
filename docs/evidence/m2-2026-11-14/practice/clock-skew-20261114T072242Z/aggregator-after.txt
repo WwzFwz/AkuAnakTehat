@@ -1,0 +1,6 @@
+# Aggregator leader lines and duplicates after clock-skew, 07:26:22
+== pod/aggregator-5bb44fc688-pqdwz node-c
+== pod/aggregator-5bb44fc688-vjzd9 node-a
+== pod/aggregator-5bb44fc688-zcwrk node-c
+/seismic-events: 227 requests from 07:18:25 to 07:26:21, gap min 1.45s median 2.10s max 4.93s, gaps under 1s: 0
+cross-shard duplicate check done
