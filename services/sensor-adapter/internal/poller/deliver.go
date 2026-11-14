@@ -54,9 +54,12 @@ func (p *Poller) deliver(ctx context.Context, page contract.Page) time.Duration 
 		return p.Settings.KafkaBackoff
 	}
 	p.Fresh.Observe(page.GeneratedAt, out.valid)
+	if page.GeneratedAt.After(p.generatedAt) {
+		p.generatedAt = page.GeneratedAt
+	}
 	if page.NextCursor != "" && page.NextCursor != p.cursor {
 		p.cursor = page.NextCursor
-		if err := p.Cursor.Save(p.cursor); err != nil {
+		if err := p.Cursor.Save(Position{Cursor: p.cursor, GeneratedAt: p.generatedAt}); err != nil {
 			p.Logger.Warn("cursor_save_failed", "detail", err.Error())
 		}
 	}

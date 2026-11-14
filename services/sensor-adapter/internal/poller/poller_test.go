@@ -63,10 +63,86 @@ func (f *fakePublisher) Ingest(_ context.Context, m []Message) error {
 	return f.fail
 }
 
-type memoryCursor struct{ value string }
+type memoryCursor struct {
+	value       string
+	generatedAt time.Time
+}
 
-func (m *memoryCursor) Load() (string, error)   { return m.value, nil }
-func (m *memoryCursor) Save(value string) error { m.value = value; return nil }
+func (m *memoryCursor) Load() (Position, error) {
+	return Position{Cursor: m.value, GeneratedAt: m.generatedAt}, nil
+}
+
+func (m *memoryCursor) Save(p Position) error {
+	m.value, m.generatedAt = p.Cursor, p.GeneratedAt
+	return nil
+}
+
+// scriptedSensor answers with the next body each time and records the cursors asked for.
+type scriptedSensor struct {
+	bodies  []string
+	cursors []string
+}
+
+func (s *scriptedSensor) Observations(_ context.Context, c string, _ int) ([]byte, error) {
+	s.cursors = append(s.cursors, c)
+	body := s.bodies[0]
+	if len(s.bodies) > 1 {
+		s.bodies = s.bodies[1:]
+	}
+	return []byte(body), nil
+}
+
+func (s *scriptedSensor) Stations(context.Context) ([]byte, error) { return []byte(stations), nil }
+
+func TestRestartedSensorIsReadFromTheStart(t *testing.T) {
+	sensor := &scriptedSensor{bodies: []string{
+		`{"items":[],"next_cursor":null,"generated_at":"2026-11-12T01:15:56Z"}`,
+		`{"items":[],"next_cursor":"c1","generated_at":"2026-11-12T01:16:00Z"}`,
+	}}
+	p, _, stored := newPoller(sensor, &fakePublisher{})
+	p.cursor, p.generatedAt = "eyJvIjozMzE0fQ", time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
+	warm(p)
+
+	p.cycle(context.Background())
+	p.cycle(context.Background())
+
+	if len(sensor.cursors) != 2 || sensor.cursors[0] != "eyJvIjozMzE0fQ" || sensor.cursors[1] != "" {
+		t.Fatalf("cursors asked %q; want the stored cursor, then the start", sensor.cursors)
+	}
+	if stored.value != "c1" {
+		t.Fatalf("stored cursor %q; want reading to go on from the new sensor", stored.value)
+	}
+}
+
+func TestCursorWithoutAClockIsCheckedFromTheStartOnce(t *testing.T) {
+	empty := `{"items":[],"next_cursor":null,"generated_at":"2026-11-12T01:15:56Z"}`
+	sensor := &scriptedSensor{bodies: []string{empty, empty, empty}}
+	p, _, _ := newPoller(sensor, &fakePublisher{})
+	p.cursor = "eyJvIjozMzE0fQ"
+	warm(p)
+
+	for i := 0; i < 3; i++ {
+		p.cycle(context.Background())
+	}
+
+	if sensor.cursors[0] != "eyJvIjozMzE0fQ" || sensor.cursors[1] != "" || sensor.cursors[2] != "" {
+		t.Fatalf("cursors asked %q; want the old cursor, then the start, then no second reset", sensor.cursors)
+	}
+}
+
+func TestQuietSensorKeepsItsCursor(t *testing.T) {
+	sensor := &scriptedSensor{bodies: []string{`{"items":[],"next_cursor":null,"generated_at":"2026-11-12T09:00:30Z"}`}}
+	p, _, _ := newPoller(sensor, &fakePublisher{})
+	p.cursor, p.generatedAt = "eyJvIjozMzE0fQ", time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
+	warm(p)
+
+	p.cycle(context.Background())
+	p.cycle(context.Background())
+
+	if sensor.cursors[1] != "eyJvIjozMzE0fQ" {
+		t.Fatalf("cursors asked %q; a sensor with no new data must keep the cursor", sensor.cursors)
+	}
+}
 
 type silentRecorder struct{ outcomes []string }
 
