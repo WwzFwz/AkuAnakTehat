@@ -1,0 +1,14 @@
+# Temporary trial on node-a and node-c while node-b is away. Not for the demo.
+# It keeps the two-node sizing and moves the shards so each node holds two of the
+# three: shard 1 on a and c, shard 2 on c, shard 3 on a.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../two-node
+patches:
+  - target: { kind: StatefulSet, name: pg-shard-1 }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/affinity/nodeAffinity/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/0/values, value: [a, c] }
+  - target: { kind: StatefulSet, name: pg-shard-3 }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/affinity/nodeAffinity/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/0/values, value: [a] }

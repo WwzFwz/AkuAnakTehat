@@ -1,0 +1,13 @@
+# P3.6 report_id 74c6dbe9-0127-47ca-aa7f-624253d7acef, 05:00:47
+deployment.apps/aggregator scaled
+aggregator pods: 0
+{"received_at":"2026-11-14T05:00:54.562123049Z","report_id":"74c6dbe9-0127-47ca-aa7f-624253d7acef","status":"accepted"}
+ HTTP 202 0.077043s
+{"received_at":"2026-11-14T05:00:56.748720355Z","report_id":"74c6dbe9-0127-47ca-aa7f-624253d7acef","status":"accepted"}
+ HTTP 202 0.039346s
+while the Aggregator is down:
+stored copies of the report: 0
+deployment.apps/aggregator scaled
+deployment "aggregator" successfully rolled out
+after the Aggregator is back:
+stored copies of the report: 1

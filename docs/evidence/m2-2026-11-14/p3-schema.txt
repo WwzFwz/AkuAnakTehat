@@ -1,0 +1,82 @@
+# P3, 2026-11-14T04:51:48Z, aggregator image ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114
+## start
+unprocessed PVMBG: 63 {('parked', 'schema_incompatible'): 30, ('parked', 'truncated'): 4, ('parked', 'too_deep'): 4, ('parked', 'invalid_utf8'): 3, ('parked', 'oversized'): 5, ('retrying', 'held_behind'): 17}
+aggregator-5859457cb4-crzpj=0 aggregator-5859457cb4-kbgmq=0 aggregator-5859457cb4-nwhbq=0 bmkg-mock-7669459dd4-vfvgk=0 client-api-7dcb5d8cd6-6hf6p=0 client-api-7dcb5d8cd6-ffg5g=0 pvmbg-mock-6f77dc6987-gpnvb=0 
+BMKG rows: 35632
+
+## P3.1 new field (version 2)
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"none"}
+ (HTTP 200)
+[pod/aggregator-5859457cb4-nwhbq/aggregator] {"time":"2026-11-14T04:52:14.39025379Z","level":"INFO","msg":"schema_drift","service":"aggregator","endpoint":"pvmbg.volcanic-reports","fields":["confidence_level"],"correlation_id":"6cc9bf38-57a6-4c3d-9e2d-2d342fb1
+unprocessed PVMBG: 63 {('parked', 'schema_incompatible'): 30, ('parked', 'truncated'): 4, ('parked', 'too_deep'): 4, ('parked', 'invalid_utf8'): 3, ('parked', 'oversized'): 5, ('retrying', 'held_behind'): 17}
+
+## P3.1 incompatible change: rename
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"rename"}
+ (HTTP 200)
+unprocessed PVMBG: 78 {('parked', 'schema_incompatible'): 45, ('parked', 'truncated'): 4, ('parked', 'too_deep'): 4, ('parked', 'invalid_utf8'): 3, ('parked', 'oversized'): 5, ('retrying', 'held_behind'): 17}
+
+## P3.1 incompatible change: type_change
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"type_change"}
+ (HTTP 200)
+unprocessed PVMBG: 92 {('parked', 'schema_incompatible'): 59, ('parked', 'truncated'): 4, ('parked', 'too_deep'): 4, ('parked', 'invalid_utf8'): 3, ('parked', 'oversized'): 5, ('retrying', 'held_behind'): 17}
+
+## P3.1 incompatible change: missing_field
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"missing_field"}
+ (HTTP 200)
+unprocessed PVMBG: 106 {('parked', 'schema_incompatible'): 73, ('parked', 'truncated'): 4, ('parked', 'too_deep'): 4, ('parked', 'invalid_utf8'): 3, ('parked', 'oversized'): 5, ('retrying', 'held_behind'): 17}
+
+## P3.2 one stored message with its original payload
+{
+ "message_id": "2445a45a-97ba-4886-9bf8-b555b4bac11e#12",
+ "source": "PVMBG",
+ "received_at": "2026-11-14T04:53:15.293663Z",
+ "reason": "schema_incompatible: field wajib 'volcano_id' hilang",
+ "retryable": false,
+ "attempts": 1,
+ "status": "parked",
+ "kind": "poll_response",
+ "endpoint": "pvmbg.volcanic-reports",
+ "correlation_id": "c10135a2-bcad-4646-a668-5d7c4def7a33",
+ "source_ref_id": "pvmbg-34da63c7f09f213626a08e2637be1d46-503",
+ "last_attempt_at": "2026-11-14T04:53:18.304279Z",
+ "payload_size": 199,
+ "payload_sha256": "853dbd2c9e1b0f94985443d003454ee0511b233544228c1ccf99ba7c6d3da58e",
+ "payload_truncated": false
+}
+{"alert_level":"Awas","ash_column_height_m":1500,"confidence_level":0.9,"eruption_count_24h":3,"report_id":"pvmbg-34da63c7f09f213626a08e2637be1d46-503","reported_at":"2026-11-14T04:53:17.162600745Z"}
+
+## P3.3 malformed bodies
+aggregator-5859457cb4-crzpj=0 aggregator-5859457cb4-kbgmq=0 aggregator-5859457cb4-nwhbq=0 bmkg-mock-7669459dd4-vfvgk=0 client-api-7dcb5d8cd6-6hf6p=0 client-api-7dcb5d8cd6-ffg5g=0 pvmbg-mock-6f77dc6987-gpnvb=0 
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"truncated"}
+ (HTTP 200)
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"deep"}
+ (HTTP 200)
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"invalid_utf8"}
+ (HTTP 200)
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"oversized"}
+ (HTTP 200)
+unprocessed PVMBG: 0 {}
+pods after:
+aggregator-5859457cb4-crzpj=0 aggregator-5859457cb4-kbgmq=0 aggregator-5859457cb4-nwhbq=0 bmkg-mock-7669459dd4-vfvgk=0 client-api-7dcb5d8cd6-6hf6p=0 client-api-7dcb5d8cd6-ffg5g=0 pvmbg-mock-6f77dc6987-gpnvb=0 
+before: BMKG rows: 35649
+after: BMKG rows: 35661
+
+## P3.5 only BNPB Internal Ops
+MEDIA /v1/ops/unprocessed -> 401
+FIELD /v1/ops/unprocessed -> 401
+
+## P3.4 declare the changes, roll out, reprocess
+{"outage":false,"mode":"error","schema_version":2,"breaking_mode":"none"}
+ (HTTP 200)
+{"outage":false,"mode":"error","schema_version":1,"breaking_mode":"none"}
+ (HTTP 200)
+configmap/aggregator-config patched
+deployment.apps/aggregator restarted
+deployment "aggregator" successfully rolled out
+no available server
+ (HTTP 503)
+unprocessed PVMBG: 95 {('parked', 'schema_incompatible'): 54, ('parked', 'truncated'): 6, ('parked', 'too_deep'): 6, ('parked', 'invalid_utf8'): 6, ('parked', 'oversized'): 7, ('retrying', 'held_behind'): 16}
+duplicate check after reprocess:
+error: Internal error occurred: error sending request: Post "https://192.168.77.13:10250/exec/sistem-informasi-kebencanaan-bnpb/pg-shard-1-0/postgres?command=psql&command=-U&command=postgres&command=-d&command=bnpb&command=-tAc&command=select+source%7C%7C%27%2C%27%7C%7Csource_ref_id+from+hazard_events&error=1&output=1": EOF
+error: Internal error occurred: error sending request: Post "https://192.168.77.13:10250/exec/sistem-informasi-kebencanaan-bnpb/pg-shard-2-0/postgres?command=psql&command=-U&command=postgres&command=-d&command=bnpb&command=-tAc&command=select+source%7C%7C%27%2C%27%7C%7Csource_ref_id+from+hazard_events&error=1&output=1": proxy error from 127.0.0.1:6443 while dialing 192.168.77.13:10250, code 502: 502 Bad Gateway
+cross-shard duplicate check done

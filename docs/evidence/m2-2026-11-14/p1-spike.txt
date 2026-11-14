@@ -1,0 +1,120 @@
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+before: 
+{"time":"2026-11-14T03:57:16.314337488Z","level":"INFO","msg":"catalog_sent","service":"catalog-loader","records":5000,"correlation_id":"60377b28-8087-405e-8e4b-0ae85a89cfec","elapsed_ms":1409}
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+15s 03:57:34 
+node-a   3297m   82%   2465Mi   50%   
+node-c   1764m   58%   1672Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+30s 03:57:52 
+node-a   3297m   82%   2521Mi   51%   
+node-c   1755m   58%   1667Mi   47%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+45s 03:58:10 
+node-a   3249m   81%   2507Mi   50%   
+node-c   1718m   57%   1665Mi   47%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+60s 03:58:28 
+node-a   3176m   79%   2508Mi   51%   
+node-c   1621m   54%   1670Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+75s 03:58:46 
+node-a   3169m   79%   2550Mi   51%   
+node-c   1578m   52%   1669Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+90s 03:59:04 
+node-a   3191m   79%   2560Mi   52%   
+node-c   1608m   53%   1679Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+105s 03:59:21 
+node-a   3168m   79%   2547Mi   51%   
+node-c   1571m   52%   1675Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+120s 03:59:39 
+node-a   3095m   77%   2546Mi   51%   
+node-c   1558m   51%   1669Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+135s 03:59:57 
+node-a   3215m   80%   2594Mi   52%   
+node-c   1642m   54%   1671Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+150s 04:00:15 
+node-a   3208m   80%   2594Mi   52%   
+node-c   1586m   52%   1672Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+165s 04:00:33 
+node-a   3156m   78%   2612Mi   53%   
+node-c   1561m   52%   1674Mi   48%   
+  File "<string>", line 1
+    import json,sys; d=json.load(sys.stdin)["per_shard"]; print(" ".join(f"{k}={v.get(\"BMKG\",0)}" for k,v in d.items()))
+                                                                                       ^
+SyntaxError: unexpected character after line continuation character
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='cp1252'>
+OSError: [Errno 22] Invalid argument
+--- t+180s 04:00:50 
+node-a   3159m   78%   2324Mi   47%   
+node-c   1631m   54%   1667Mi   47%   
+pg-shard-1 BMKG 10171 -> 11828 delta 1657
+pg-shard-2 BMKG 10133 -> 11820 delta 1687
+pg-shard-3 BMKG 9922 -> 11613 delta 1691
+nodes holding everything: []

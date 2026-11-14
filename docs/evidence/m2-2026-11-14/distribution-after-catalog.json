@@ -1,0 +1,42 @@
+{
+  "total_rows": 66669,
+  "per_shard": {
+    "pg-shard-1": {
+      "BMKG": 10171,
+      "PVMBG": 53,
+      "SATELIT": 11890,
+      "SENSOR_PANTAI": 328
+    },
+    "pg-shard-2": {
+      "BMKG": 10133,
+      "PVMBG": 68,
+      "SATELIT": 11855,
+      "SENSOR_PANTAI": 282
+    },
+    "pg-shard-3": {
+      "BMKG": 9922,
+      "PVMBG": 63,
+      "SATELIT": 11610,
+      "SENSOR_PANTAI": 294
+    }
+  },
+  "per_node": {
+    "node-a": {
+      "shards": [
+        "pg-shard-1",
+        "pg-shard-3"
+      ],
+      "rows": 44331,
+      "share": 0.6649
+    },
+    "node-c": {
+      "shards": [
+        "pg-shard-1",
+        "pg-shard-2"
+      ],
+      "rows": 44780,
+      "share": 0.6717
+    }
+  },
+  "nodes_holding_everything": []
+}

@@ -1,0 +1,12 @@
+# Client API requests that did not end in 200 or 429 during the 40 VU rollout run
+2026-11-14T04:40:02.31450986Z upstream_request aggregator_get status 0 timeout attempt 1 latency_ms 1505
+2026-11-14T04:40:02.3145694Z request GET status 503  attempt  latency_ms 1505
+2026-11-14T04:40:02.447914992Z upstream_request aggregator_get status 0 timeout attempt 1 latency_ms 1500
+2026-11-14T04:40:02.448208647Z request GET status 503  attempt  latency_ms 1500
+2026-11-14T04:40:02.622254769Z upstream_request aggregator_get status 200 body_read_error attempt 1 latency_ms 1500
+2026-11-14T04:40:02.624816386Z request GET status 503  attempt  latency_ms 1503
+2026-11-14T04:40:32.77050167Z upstream_request aggregator_get status 0 timeout attempt 1 latency_ms 1503
+2026-11-14T04:40:32.773857061Z upstream_request aggregator_get status 0 timeout attempt 2 latency_ms 3
+2026-11-14T04:40:32.773919327Z request GET status 503  attempt  latency_ms 1506
+2026-11-14T04:40:32.906581206Z upstream_request aggregator_get status 0 timeout attempt 1 latency_ms 1503
+2026-11-14T04:40:32.907138407Z request GET status 503  attempt  latency_ms 1503

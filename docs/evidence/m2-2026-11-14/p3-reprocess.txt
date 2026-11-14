@@ -1,0 +1,86 @@
+# P3.4 reprocess after declaring the changes, 04:58:08
+rename:pvmbg.volcanic-reports:level:alert_level;level_number:pvmbg.volcanic-reports:alert_level
+before:
+unprocessed PVMBG: 126 {('parked', 'schema_incompatible'): 74, ('parked', 'truncated'): 8, ('parked', 'too_deep'): 8, ('parked', 'invalid_utf8'): 7, ('parked', 'oversized'): 8, ('retrying', 'held_behind'): 21}
+{"error":"dependency_unavailable"}
+ (HTTP 503)
+after:
+unprocessed PVMBG: 111 {('parked', 'schema_incompatible'): 59, ('parked', 'truncated'): 8, ('parked', 'too_deep'): 8, ('parked', 'invalid_utf8'): 7, ('parked', 'oversized'): 8, ('retrying', 'held_behind'): 21}
+PVMBG HazardEvents per shard:
+169 197 178 
+cross-shard duplicate check done
+
+# reprocess in batches of 10, 04:59:14
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.361410s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.287378s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.307429s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.159410s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.273312s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.284739s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.216745s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.182137s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.346833s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.247367s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.226870s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.183203s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.354680s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.253381s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.301499s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.218729s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.248076s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.232943s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.241925s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.254136s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.175216s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.145453s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.243571s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.236787s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.190489s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.168269s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.309449s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.312991s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.250899s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":86,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.277756s
+after reprocess, still unprocessed PVMBG: 96 {('parked', 'schema_incompatible'): 59, ('parked', 'truncated'): 8, ('parked', 'too_deep'): 8, ('parked', 'invalid_utf8'): 7, ('parked', 'oversized'): 8, ('retrying', 'held_behind'): 6}
+remaining schema_incompatible reasons: {"schema_incompatible: field wajib 'volcano_id' hilang": 30, "schema_incompatible: field wajib 'alert_level' hilang": 15, "schema_incompatible: field 'alert_level' berubah dari string menjadi number": 14}
+PVMBG HazardEvents per shard:
+172 199 181 
+cross-shard duplicate check done
+
+# reprocess directly on the Aggregator with limit 500, 05:00:24
+{"selected":96,"recovered":30,"still_unprocessed":66,"remaining":0,"partial":false,"unavailable_units":[]}
+ HTTP 200 2.701836s
+still unprocessed PVMBG: 66 {"schema_incompatible: field wajib 'volcano_id' hilang": 30}
+PVMBG HazardEvents per shard:
+175 199 186 
+cross-shard duplicate check done

@@ -1,0 +1,14 @@
+# Client API HPA during the P2.7 throughput run at 30 VU, 05:16:30
+NAME         REFERENCE               TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+client-api   Deployment/client-api   cpu: 1%/70%   2         5         3          107m
+
+LAST                   REASON                         MESSAGE
+2026-11-14T05:11:38Z   FailedGetResourceMetric        failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+2026-11-14T05:11:38Z   FailedComputeMetricsReplicas   invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+2026-11-14T05:12:08Z   SuccessfulRescale              New size: 4; reason: cpu resource utilization (percentage of request) above target
+2026-11-14T05:12:24Z   SuccessfulRescale              New size: 5; reason: cpu resource utilization (percentage of request) above target
+2026-11-14T05:14:09Z   FailedGetResourceMetric        failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+2026-11-14T05:14:09Z   FailedComputeMetricsReplicas   invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+2026-11-14T05:14:24Z   SuccessfulRescale              New size: 4; reason: All metrics below target
+2026-11-14T05:15:25Z   SuccessfulRescale              New size: 3; reason: All metrics below target
+2026-11-14T05:16:25Z   SuccessfulRescale              New size: 2; reason: All metrics below target

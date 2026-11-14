@@ -1,0 +1,3 @@
+NAME     CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+node-a   3092m        77%      2541Mi          51%         
+node-c   1600m        53%      1651Mi          47%         

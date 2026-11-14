@@ -1,0 +1,36 @@
+# P5.2 to P5.4, 05:08:02
+## P5.2 contract violations
+unprocessed SENSOR_PANTAI: 0 {}
+## sensor up
+{"breaker":"closed","breaker_open_until":"2026-11-14T04:39:43.114794959Z","consecutive_errors":0,"source":{"status":"HEALTHY","stale_since":"0001-01-01T00:00:00Z","last_fresh_at":"2026-11-14T05:08:00.36475709Z","stale_stations":[]}}
+
+bnpb_sensor_breaker_state{service="sensor-adapter"} 0
+bnpb_sensor_requests_total{outcome="error",service="sensor-adapter"} 32
+bnpb_sensor_requests_total{outcome="ok",service="sensor-adapter"} 2807
+bnpb_sensor_requests_total{outcome="short_circuited",service="sensor-adapter"} 118
+SEISMIC read seconds: 0.038793 0.043141 0.028285 0.031535 0.034457 
+## sensor-pantai scaled to 0 at 05:08:03
+deployment.apps/sensor-pantai scaled
+{"breaker":"open","breaker_open_until":"2026-11-14T05:09:16.732954236Z","consecutive_errors":6,"source":{"status":"DOWN","reason":"breaker_open","stale_since":"2026-11-14T05:08:02.386039704Z","last_fresh_at":"2026-11-14T05:08:02.386039704Z","stale_stations":[]}}
+
+bnpb_sensor_breaker_state{service="sensor-adapter"} 2
+bnpb_sensor_requests_total{outcome="error",service="sensor-adapter"} 38
+bnpb_sensor_requests_total{outcome="ok",service="sensor-adapter"} 2808
+bnpb_sensor_requests_total{outcome="short_circuited",service="sensor-adapter"} 157
+SEISMIC read seconds: 0.032629 0.027075 0.028950 0.019826 0.035677 
+COASTAL read: 200 0.020748s
+sources [{'source': 'SENSOR_PANTAI', 'status': 'DOWN', 'stale_since': '2026-11-14T05:08:02.386039Z'}]
+## after another minute down
+bnpb_sensor_breaker_state{service="sensor-adapter"} 2
+bnpb_sensor_requests_total{outcome="error",service="sensor-adapter"} 39
+bnpb_sensor_requests_total{outcome="ok",service="sensor-adapter"} 2808
+bnpb_sensor_requests_total{outcome="short_circuited",service="sensor-adapter"} 217
+## restored at 05:09:49
+deployment.apps/sensor-pantai scaled
+deployment "sensor-pantai" successfully rolled out
+{"breaker":"closed","breaker_open_until":"2026-11-14T05:10:15.933831622Z","consecutive_errors":0,"source":{"status":"DEGRADED","reason":"data_stale","stale_since":"2026-11-14T05:08:02.386039704Z","last_fresh_at":"2026-11-14T05:08:02.386039704Z","stale_stations":[]}}
+
+bnpb_sensor_breaker_state{service="sensor-adapter"} 0
+bnpb_sensor_requests_total{outcome="error",service="sensor-adapter"} 39
+bnpb_sensor_requests_total{outcome="ok",service="sensor-adapter"} 2844
+bnpb_sensor_requests_total{outcome="short_circuited",service="sensor-adapter"} 244
