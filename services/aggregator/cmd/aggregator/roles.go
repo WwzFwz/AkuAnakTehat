@@ -90,7 +90,8 @@ func (app *application) runElection(ctx context.Context) {
 		app.metrics.PollLeader.WithLabelValues(source).Set(observability.Bool(leader))
 	}
 	election := kafkain.NewElection(kafkain.ElectionConfig{Brokers: app.cfg.KafkaBrokers, Sources: pollSources,
-		SessionTimeout: app.cfg.LeaderSessionTimeout, Logger: app.logger, OnChange: onChange}, app.lead)
+		SessionTimeout: app.cfg.LeaderSessionTimeout, RestartBackoff: app.cfg.PollResetBackoff, Logger: app.logger,
+		OnChange: onChange}, app.lead)
 	if err := election.Run(ctx); err != nil {
 		app.logger.Error("election_not_started", "reason", err.Error())
 	}
