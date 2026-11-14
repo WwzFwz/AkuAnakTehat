@@ -99,7 +99,12 @@ function Get-PostInstallCommand($node) {
     $sudoers = '${MY_TARGET}/etc/sudoers.d/90-bnpb'
     $steps = @(
         "echo '$netplan' > $netplanFile && chmod 600 $netplanFile",
-        'log_command_in_target env DEBIAN_FRONTEND=noninteractive apt-get install -y openssh-server',
+        # iptables on the host lets the Tester Agent partition scenario block node traffic.
+        # The agent sees the host under /host, where the absolute alternatives link
+        # /usr/sbin/iptables -> /etc/alternatives/iptables points into the container, so
+        # the link is made relative to the nft binary beside it.
+        'log_command_in_target env DEBIAN_FRONTEND=noninteractive apt-get install -y openssh-server iptables',
+        'ln -sfn iptables-nft ${MY_TARGET}/usr/sbin/iptables',
         "echo 'bnpb ALL=(ALL) NOPASSWD:ALL' > $sudoers && chmod 440 $sudoers"
     )
     if ($PublicKey) { $steps += Get-AuthorizedKeyStep }
