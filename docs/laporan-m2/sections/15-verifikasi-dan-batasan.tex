@@ -12,7 +12,26 @@ Setiap perubahan diuji di CI sebelum digabung. CI menjalankan tes unit dan \text
 
 Percobaan pertama di k3s dijalankan pada dua node pada 7 November 2026. Deploy satu perintah berhasil, data mengalir ke ketiga shard, dan \en{rolling update} Client API dan Aggregator yang diikuti \texttt{kubectl rollout undo} berjalan tanpa permintaan gagal. Percobaan itu juga menemukan empat \en{bug} yang hanya muncul di Kubernetes dan sudah diperbaiki (\bukti{m2-2026-11-07/README.md}).
 
-\pending{Ringkas hasil uji tiga node, \en{load test}, dan latihan Tester Agent di sini, lalu lampirkan hasil auditor skenario ujian setelah bahan ujian dibagikan asisten.}
+Pada 14 November 2026, uji yang tidak membutuhkan tiga node dijalankan di node-a dan node-c (\bukti{m2-2026-11-14/README.md}). Sebaran data P1, pembacaan \texttt{partial}, pemilihan \en{leader}, seluruh kriteria P3, ganti versi saat beban, perlindungan Tim Lapangan saat beban berlebih, dan lima skenario latihan Tester Agent lulus. Uji itu juga menemukan tujuh celah yang hanya terlihat di cluster sungguhan, lalu diperbaiki dengan tes yang gagal pada kode lama.
+
+\begin{longtable}{P{0.3\linewidth}P{0.6\linewidth}}
+\toprule
+Celah & Perbaikan\\
+\midrule
+\endhead
+Client API menjawab 503 saat satu shard mati & Status sumber dibaca bersamaan dengan data, dan salinan shard yang tidak menjawab dilewati 2 detik\\
+Polling berhenti setelah \en{fence} & Loop \en{leader} dijalankan ulang setelah \texttt{POLL\_RESET\_BACKOFF} selama partisi masih dimiliki\\
+Permintaan gagal saat \en{rolling update} & Percobaan pertama ke Aggregator memakai 60\% batas waktu, percobaan kedua membuka koneksi baru\\
+Proses ulang lewat Client API tidak selesai & Rute Ops memakai batas waktunya sendiri, dan satu putaran proses ulang mencoba setiap pesan sekali\\
+Sistem runtuh dengan 503 saat beban berlebih & Slot Client API menyesuaikan diri dengan beban Aggregator, dan Media ditolak 429 lebih dulu\\
+Data COASTAL berhenti setelah Sensor Pantai dimulai ulang & sensor-adapter membaca dari awal bila jam \texttt{generated\_at} sensor mundur\\
+Tester Agent tidak bisa menjalankan \texttt{schema} dan \texttt{partition} & Service PVMBG Mock diberi label \texttt{role=mock}, dan \texttt{iptables} node dipasang dengan link relatif\\
+\bottomrule
+\end{longtable}
+
+Masih ada dua temuan yang belum diperbaiki. State fire-processor terus membesar karena grup yang melewati batas keterlambatan tidak dibuang, sehingga setelah sekitar 2,5 jam pemulihan saat start melewati batas waktunya. Perangkat Tim Lapangan yang baru tersambung juga menerima seluruh antrean peringatan biasa dari yang tertua, sehingga butuh waktu lama untuk mengejar.
+
+\pending{Ringkas hasil uji tiga node dan \en{load test}, lalu lampirkan hasil auditor skenario ujian setelah bahan ujian dibagikan asisten.}
 
 \subsection{Batasan keseluruhan}
 

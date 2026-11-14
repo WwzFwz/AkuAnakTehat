@@ -36,7 +36,9 @@ Kontrak \texttt{docs/api/field-reports.md} mewajibkan klien membuat \texttt{repo
 
 \coderef{services/aggregator/internal/application/ingest/fieldreport.go}
 
-\pending{Perintah kirim laporan di CLI Tim Lapangan masih dikerjakan. Sesuaikan paragraf ini setelah perintah itu selesai.}
+Di sisi klien, \texttt{field-cli report} membuat \texttt{report\_id} lebih dulu dan menulis laporan ke \en{spool} lokal sebelum mengirimnya. Balasan 202 menandai laporan diterima. Balasan 503, 429, atau koneksi yang putus membuat laporan tetap tertunda, lalu \texttt{field-cli resend} mengirim ulang semua laporan tertunda dengan \texttt{report\_id} yang sama.
+
+\coderef{tools/field-cli/README.md}
 
 \subsection{Alternatif dan \en{trade-off}}
 
@@ -67,16 +69,16 @@ Membalas 202 sebelum Kafka menerima laporan & Lebih cepat, tetapi laporan bisa h
 Kriteria & Bukti & Status\\
 \midrule
 \endhead
-1. Perilaku sesuai deklarasi skema & Respons PVMBG Mock untuk setiap mode dan isi \texttt{unprocessed} & Menunggu uji di cluster\\
-2. Pesan gagal tersimpan utuh & Daftar dan payload dari rute Ops & Menunggu uji di cluster\\
-3. Pesan rusak tidak menjatuhkan komponen & Jumlah \en{restart} pod selama mode \texttt{truncated}, \texttt{deep}, \texttt{invalid\_utf8}, dan \texttt{oversized} & Menunggu uji di cluster\\
-4. Proses ulang tanpa duplikat & Status \texttt{recovered} dan jumlah HazardEvent sebelum dan sesudah & Menunggu uji di cluster\\
-5. Hanya BNPB Internal Ops & Jawaban 403 untuk token Media dan Tim Lapangan & Menunggu uji di cluster\\
-6. Laporan 202 tidak hilang & Laporan dikirim dua kali saat Aggregator mati, lalu tersimpan sekali & Menunggu uji di cluster\\
+1. Perilaku sesuai deklarasi skema & Respons PVMBG Mock untuk setiap mode dan isi \texttt{unprocessed} & Lulus di dua node. Field baru \texttt{confidence\_level} diterima dan dicatat \texttt{schema\_drift}, sedangkan \texttt{rename}, \texttt{type\_change}, dan \texttt{missing\_field} ditahan sebagai \texttt{schema\_incompatible} (\bukti{m2-2026-11-14/README.md})\\
+2. Pesan gagal tersimpan utuh & Daftar dan payload dari rute Ops & Lulus di dua node. Payload asli, alasan, sumber, dan waktu terima terbaca lewat Client API\\
+3. Pesan rusak tidak menjatuhkan komponen & Jumlah \en{restart} pod selama mode \texttt{truncated}, \texttt{deep}, \texttt{invalid\_utf8}, dan \texttt{oversized} & Lulus di dua node. Keempat mode ditahan, tidak ada pod yang \en{restart}, dan data BMKG tetap masuk\\
+4. Proses ulang tanpa duplikat & Status \texttt{recovered} dan jumlah HazardEvent sebelum dan sesudah & Lulus di dua node setelah perbaikan. Lewat Client API dengan \texttt{limit} 10, 14 panggilan menghabiskan antrean dan memulihkan 63 pesan tanpa data ganda\\
+5. Hanya BNPB Internal Ops & Jawaban 403 untuk token Media dan Tim Lapangan & Lulus di dua node. Media 403, Tim Lapangan 403, dan BNPB Ops 200\\
+6. Laporan 202 tidak hilang & Laporan dikirim dua kali saat Aggregator mati, lalu tersimpan sekali & Lulus di dua node. Dua kiriman dengan \texttt{report\_id} sama dibalas 202 saat Aggregator berjumlah 0, lalu tersimpan tepat sekali setelah Aggregator hidup\\
 \bottomrule
 \end{longtable}
 
-\pending{Isi kolom bukti dari uji di cluster tiga node.}
+Proses ulang lewat Client API awalnya tidak pernah selesai. Rute Ops memakai \en{transport} yang menunggu header paling lama 1,5 detik, sehingga batas 2 menit untuk proses ulang tidak berlaku. Dengan \texttt{limit} kecil, pesan tertua yang tidak bisa dipulihkan juga terpilih lagi di setiap panggilan. Kini rute Ops memakai \en{transport} sendiri, dan satu putaran proses ulang dimulai saat Aggregator dijalankan ulang setelah penyesuaian. Pesan yang belum dicoba di putaran itu dipilih lebih dulu, setiap percobaan dicatat, dan \texttt{remaining} hanya menghitung pesan yang belum dicoba, sehingga pemanggil berhenti ketika nilainya 0.
 
 \subsection{Jawaban butir laporan}
 
@@ -105,4 +107,4 @@ Perubahan yang ditahan dapat diterima setelah tim menyatakannya di \texttt{SCHEM
 
 \textbf{4. Jaminan pengiriman laporan Tim Lapangan.} Jalur laporan memberi \en{at-least-once delivery} ditambah penerima idempoten, sehingga efek akhirnya terjadi tepat sekali. Balasan 202 berarti laporan sudah tersimpan di Kafka pada replika \en{in-sync}, sehingga komponen penerima boleh mati kapan saja setelahnya. Bila balasan hilang, CLI mengirim ulang dengan \texttt{report\_id} yang sama, dan kunci unik di penyimpanan menyaringnya.
 
-\pending{Lampirkan bukti laporan yang dikirim dua kali saat Aggregator dimatikan lalu tersimpan sekali.}
+Uji di cluster membuktikan jaminan ini. Laporan yang sama dikirim dua kali saat Aggregator berjumlah 0. Keduanya dibalas 202 dalam kurang dari 0,1 detik, belum ada yang tersimpan selama Aggregator mati, dan laporan tersimpan tepat sekali setelah Aggregator hidup kembali (\bukti{m2-2026-11-14/p3-field-report.txt}).
