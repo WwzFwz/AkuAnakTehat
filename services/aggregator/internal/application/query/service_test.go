@@ -52,6 +52,61 @@ func TestListFailsOnlyWhenNoUnitAnswers(t *testing.T) {
 	}
 }
 
+// statusesFirstRepository answers hazards only after the source statuses are being
+// read, so a service that reads them one after the other times out instead.
+type statusesFirstRepository struct {
+	fakeRepository
+	statusesRead chan struct{}
+}
+
+func (r *statusesFirstRepository) waitForStatuses() bool {
+	select {
+	case <-r.statusesRead:
+		return true
+	case <-time.After(2 * time.Second):
+		return false
+	}
+}
+
+func (r *statusesFirstRepository) ListPerUnit(ctx context.Context, filter HazardFilter) []UnitPage {
+	if !r.waitForStatuses() {
+		return []UnitPage{{Unit: "shard-1", Err: context.DeadlineExceeded}}
+	}
+	return r.fakeRepository.ListPerUnit(ctx, filter)
+}
+
+func (r *statusesFirstRepository) Get(context.Context, string) (hazard.Event, error) {
+	if !r.waitForStatuses() {
+		return hazard.Event{}, context.DeadlineExceeded
+	}
+	return hazard.Event{Type: "EARTHQUAKE"}, nil
+}
+
+func (r *statusesFirstRepository) SourceStatuses(context.Context) ([]SourceStatus, error) {
+	close(r.statusesRead)
+	return []SourceStatus{{Source: "BMKG", Status: "HEALTHY"}}, nil
+}
+
+func TestListReadsSourceStatusesAlongsideHazards(t *testing.T) {
+	store := &statusesFirstRepository{statusesRead: make(chan struct{})}
+
+	page, err := Service{Store: store}.List(context.Background(), HazardFilter{})
+
+	if err != nil || len(page.Sources) != 1 || page.Sources[0].Source != "BMKG" {
+		t.Fatalf("err %v page %+v", err, page)
+	}
+}
+
+func TestGetReadsSourceStatusesAlongsideTheHazard(t *testing.T) {
+	store := &statusesFirstRepository{statusesRead: make(chan struct{})}
+
+	detail, err := Service{Store: store}.Get(context.Background(), "00000000-0000-0000-0000-00000000000a")
+
+	if err != nil || len(detail.Sources) != 1 {
+		t.Fatalf("err %v detail %+v", err, detail)
+	}
+}
+
 func TestCompletePageHasEmptyUnavailableList(t *testing.T) {
 	page, err := Service{Store: &fakeRepository{}}.List(context.Background(), HazardFilter{})
 
