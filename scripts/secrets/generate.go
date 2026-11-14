@@ -37,7 +37,24 @@ var managed = []string{
 
 func main() {
 	root := flag.String("root", ".", "repository root")
+	upgrade := flag.Bool("upgrade", false, "add the entries a set made before M2 lacks, keeping every existing value")
 	flag.Parse()
+	if *upgrade {
+		changed, err := upgradeExisting(*root)
+		if err == nil {
+			err = validateExisting(*root)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Secret upgrade:", err)
+			os.Exit(1)
+		}
+		if len(changed) == 0 {
+			fmt.Println("Local env already complete; nothing added.")
+		} else {
+			fmt.Println("Added missing entries to", strings.Join(changed, ", ")+"; existing values kept and not printed.")
+		}
+		return
+	}
 	created, err := generate(*root)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Secret bootstrap:", err)
@@ -289,9 +306,163 @@ func validateExisting(root string) error {
 		}
 		for _, key := range keys {
 			if values[key] == "" {
-				return fmt.Errorf("existing env/%s.env is missing %s; repair explicitly", name, key)
+				return fmt.Errorf("existing env/%s.env is missing %s; run with -upgrade, or repair explicitly", name, key)
 			}
 		}
 	}
 	return nil
+}
+
+// upgradeExisting adds the entries introduced after a local set was generated: the
+// analytics key and audit token shared by aggregator.env and demo.env, the shard URLs
+// built from the existing PostgreSQL credentials, the Kafka brokers, and the client
+// scopes. Existing values are never changed. A missing entry that must match another
+// secret, such as a mock key, cannot be invented, so validation still rejects it.
+func upgradeExisting(root string) ([]string, error) {
+	for _, name := range managed {
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			return nil, fmt.Errorf("%s is missing; run the generator without -upgrade on an empty env directory instead", name)
+		}
+	}
+	postgres := readEnv(root, "env/postgres.env")
+	if postgres["POSTGRES_USER"] == "" || postgres["POSTGRES_PASSWORD"] == "" || postgres["POSTGRES_DB"] == "" {
+		return nil, errors.New("env/postgres.env lacks the credentials the shard URLs are built from; repair explicitly")
+	}
+	shared, err := sharedKeys(readEnv(root, "env/aggregator.env"), readEnv(root, "env/demo.env"))
+	if err != nil {
+		return nil, err
+	}
+	aggregatorAdds := []string{fmt.Sprintf("SHARD_COUNT=%d", shardCount)}
+	for i := 1; i <= shardCount; i++ {
+		aggregatorAdds = append(aggregatorAdds, fmt.Sprintf("SHARD_%d_DATABASE_URL=postgres://%s:%s@pg-shard-%d:5432/%s?sslmode=disable",
+			i, postgres["POSTGRES_USER"], postgres["POSTGRES_PASSWORD"], i, postgres["POSTGRES_DB"]))
+	}
+	aggregatorAdds = append(aggregatorAdds, "ANALYTICS_KEY="+shared["ANALYTICS_KEY"], "AUDIT_TOKEN="+shared["AUDIT_TOKEN"], "KAFKA_BROKERS=kafka:9092")
+	demoAdds := []string{"ANALYTICS_KEY=" + shared["ANALYTICS_KEY"], "AUDIT_TOKEN=" + shared["AUDIT_TOKEN"]}
+	var changed []string
+	for _, step := range []struct {
+		path string
+		run  func() (bool, error)
+	}{
+		{"env/aggregator.env", func() (bool, error) { return appendMissing(root, "env/aggregator.env", aggregatorAdds) }},
+		{"env/demo.env", func() (bool, error) { return appendMissing(root, "env/demo.env", demoAdds) }},
+		{"env/clients.json", func() (bool, error) { return addMissingScopes(root, "env/clients.json") }},
+		{"env/demo-clients.json", func() (bool, error) { return addMissingScopes(root, "env/demo-clients.json") }},
+	} {
+		added, err := step.run()
+		if err != nil {
+			return nil, err
+		}
+		if added {
+			changed = append(changed, step.path)
+		}
+	}
+	return changed, nil
+}
+
+// sharedKeys picks the analytics key and audit token both files must hold: the value
+// one file already has, or a new one when neither has it.
+func sharedKeys(aggregator, demo map[string]string) (map[string]string, error) {
+	shared := map[string]string{}
+	for _, key := range []string{"ANALYTICS_KEY", "AUDIT_TOKEN"} {
+		a, d := aggregator[key], demo[key]
+		switch {
+		case a != "" && d != "" && a != d:
+			return nil, fmt.Errorf("%s differs between env/aggregator.env and env/demo.env; repair explicitly", key)
+		case a != "":
+			shared[key] = a
+		case d != "":
+			shared[key] = d
+		default:
+			secret, err := randomSecret()
+			if err != nil {
+				return nil, err
+			}
+			shared[key] = secret
+		}
+	}
+	return shared, nil
+}
+
+// readEnv returns the KEY=value entries of one env file.
+func readEnv(root, path string) map[string]string {
+	values := map[string]string{}
+	data, _ := os.ReadFile(filepath.Join(root, path))
+	for _, line := range strings.Split(string(data), "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok {
+			values[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+	}
+	return values
+}
+
+// appendMissing adds the entries whose key the file does not set yet.
+func appendMissing(root, path string, entries []string) (bool, error) {
+	existing := readEnv(root, path)
+	var missing []string
+	for _, entry := range entries {
+		key, _, _ := strings.Cut(entry, "=")
+		if existing[key] == "" {
+			missing = append(missing, entry)
+		}
+	}
+	if len(missing) == 0 {
+		return false, nil
+	}
+	data, err := os.ReadFile(filepath.Join(root, path))
+	if err != nil {
+		return false, err
+	}
+	if len(data) > 0 && !strings.HasSuffix(string(data), "\n") {
+		data = append(data, "\n"...)
+	}
+	data = append(data, lines(missing...)...)
+	return true, replaceFile(filepath.Join(root, path), data)
+}
+
+// addMissingScopes gives every known client the scopes of clientScopes it lacks.
+func addMissingScopes(root, path string) (bool, error) {
+	data, err := os.ReadFile(filepath.Join(root, path))
+	if err != nil {
+		return false, err
+	}
+	var entries []map[string]any
+	if err = json.Unmarshal(data, &entries); err != nil {
+		return false, fmt.Errorf("%s is not a JSON array; repair explicitly", path)
+	}
+	added := false
+	for _, entry := range entries {
+		id, _ := entry["client_id"].(string)
+		scopes, _ := entry["scopes"].([]any)
+		have := map[string]bool{}
+		for _, s := range scopes {
+			if text, ok := s.(string); ok {
+				have[text] = true
+			}
+		}
+		for _, scope := range clientScopes[id] {
+			if !have[scope] {
+				scopes = append(scopes, scope)
+				added = true
+			}
+		}
+		entry["scopes"] = scopes
+	}
+	if !added {
+		return false, nil
+	}
+	out, err := json.MarshalIndent(entries, "", "  ")
+	if err != nil {
+		return false, err
+	}
+	return true, replaceFile(filepath.Join(root, path), out)
+}
+
+// replaceFile writes data beside path and renames it over, keeping mode 0600.
+func replaceFile(path string, data []byte) error {
+	temp := path + ".tmp"
+	if err := os.WriteFile(temp, data, 0600); err != nil {
+		return err
+	}
+	return os.Rename(temp, path)
 }
