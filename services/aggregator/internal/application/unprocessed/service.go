@@ -54,12 +54,14 @@ type UnitRows struct {
 type Store interface {
 	ListPerUnit(ctx context.Context, filter Filter) []UnitRows
 	Find(ctx context.Context, messageID string) (Row, error)
-	ClaimForReprocess(ctx context.Context, source string, limit int) ([]Row, []string)
+	ClaimForReprocess(ctx context.Context, source string, limit int, passStart time.Time) ([]Row, []string)
 	ClaimDue(ctx context.Context, limit int) ([]Row, []string)
 	MarkRecovered(ctx context.Context, row Row) error
 	ScheduleRetry(ctx context.Context, row Row, next time.Time) error
 	Park(ctx context.Context, row Row) error
-	CountOpen(ctx context.Context, source string) (int, error)
+	// Touch records a try that left the row as it was and releases its claim.
+	Touch(ctx context.Context, row Row) error
+	CountOpen(ctx context.Context, source string, passStart time.Time) (int, error)
 }
 
 // Reprocessor applies one row again through the ingest path.
@@ -70,4 +72,8 @@ type Reprocessor interface {
 type Service struct {
 	Store       Store
 	Reprocessor Reprocessor
+	// PassStart begins the operator reprocess pass. Adapting the system means a
+	// rollout, so it is the start of this instance: rows tried after it already met
+	// the current rules, and only rows tried before it count as remaining.
+	PassStart time.Time
 }

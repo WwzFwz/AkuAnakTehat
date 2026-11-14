@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"time"
 )
 
 // application holds every assembled component of one Aggregator instance.
@@ -51,7 +52,8 @@ func assemble(cfg config.Config, logger *slog.Logger) (*application, error) {
 	}
 	app := &application{cfg: cfg, logger: logger, metrics: metrics, readiness: &observability.Readiness{}, shards: shards}
 	app.ingest = &ingest.Service{Store: shards, Volcanoes: volcanoes, Adaptations: adaptations}
-	app.unprocessed = unprocessed.Service{Store: &postgres.UnprocessedStore{ShardSet: shards}, Reprocessor: app.ingest}
+	app.unprocessed = unprocessed.Service{Store: &postgres.UnprocessedStore{ShardSet: shards}, Reprocessor: app.ingest,
+		PassStart: time.Now()}
 	app.api, err = app.internalAPI()
 	if err != nil {
 		shards.Close()

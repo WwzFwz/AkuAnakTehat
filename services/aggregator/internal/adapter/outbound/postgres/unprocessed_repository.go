@@ -23,10 +23,13 @@ const (
 
 	sqlFindUnprocessed = `SELECT ` + unprocessedColumns + ` FROM unprocessed WHERE message_id = $1`
 
+	// Rows not tried since the pass began come first, so a batch never picks the same
+	// unrecoverable rows again while untried ones wait behind them.
 	sqlClaimOpen = `UPDATE unprocessed SET claimed_until = now() + $3::interval WHERE message_id IN (
   SELECT message_id FROM unprocessed WHERE status IN ('retrying','parked') AND ($1 = '' OR source = $1)
     AND (claimed_until IS NULL OR claimed_until < now())
-  ORDER BY received_at, message_id LIMIT $2 FOR UPDATE SKIP LOCKED)
+  ORDER BY COALESCE(last_attempt_at, '-infinity') >= $4::timestamptz, received_at, message_id
+  LIMIT $2 FOR UPDATE SKIP LOCKED)
 RETURNING ` + unprocessedColumns
 
 	sqlClaimDue = `UPDATE unprocessed SET claimed_until = now() + $2::interval WHERE message_id IN (
@@ -41,7 +44,13 @@ RETURNING ` + unprocessedColumns
 	sqlPark = `UPDATE unprocessed SET status = 'parked', retryable = false, attempts = attempts + 1,
   last_attempt_at = now(), next_attempt_at = NULL, claimed_until = NULL WHERE message_id = $1 AND status <> 'recovered'`
 
-	sqlCountOpen = `SELECT count(*) FROM unprocessed WHERE status IN ('retrying','parked') AND ($1 = '' OR source = $1)`
+	sqlTouch = `UPDATE unprocessed SET last_attempt_at = now(), claimed_until = NULL
+  WHERE message_id = $1 AND status <> 'recovered'`
+
+	sqlRelease = `UPDATE unprocessed SET claimed_until = NULL WHERE message_id = ANY($1::text[])`
+
+	sqlCountOpen = `SELECT count(*) FROM unprocessed WHERE status IN ('retrying','parked') AND ($1 = '' OR source = $1)
+  AND COALESCE(last_attempt_at, '-infinity') < $2::timestamptz`
 
 	sqlOpenByStatus = `SELECT source, status, count(*) FROM unprocessed WHERE status IN ('retrying','parked') GROUP BY 1, 2`
 )
@@ -104,23 +113,26 @@ func (s *UnprocessedStore) Find(ctx context.Context, messageID string) (unproces
 	return unprocessed.Row{}, unprocessed.ErrNotFound
 }
 
-// ClaimForReprocess claims up to limit open rows across shards, oldest first.
-func (s *UnprocessedStore) ClaimForReprocess(ctx context.Context, source string, limit int) ([]unprocessed.Row, []string) {
-	return s.claim(ctx, limit, func(ctx context.Context, pool *pgxpool.Pool) ([]unprocessed.Row, error) {
-		return queryRows(ctx, pool, sqlClaimOpen, []any{source, limit, claimLease.String()})
+// ClaimForReprocess claims up to limit open rows across shards: rows not tried since
+// passStart first, each group oldest first.
+func (s *UnprocessedStore) ClaimForReprocess(ctx context.Context, source string, limit int, passStart time.Time) ([]unprocessed.Row, []string) {
+	return s.claim(ctx, limit, passStart, func(ctx context.Context, pool *pgxpool.Pool) ([]unprocessed.Row, error) {
+		return queryRows(ctx, pool, sqlClaimOpen, []any{source, limit, claimLease.String(), passStart})
 	})
 }
 
 // ClaimDue claims retrying rows whose backoff has expired.
 func (s *UnprocessedStore) ClaimDue(ctx context.Context, limit int) ([]unprocessed.Row, []string) {
-	return s.claim(ctx, limit, func(ctx context.Context, pool *pgxpool.Pool) ([]unprocessed.Row, error) {
+	return s.claim(ctx, limit, time.Time{}, func(ctx context.Context, pool *pgxpool.Pool) ([]unprocessed.Row, error) {
 		return queryRows(ctx, pool, sqlClaimDue, []any{limit, claimLease.String()})
 	})
 }
 
-// claim runs one claim on every shard primary. Rows claimed beyond limit stay leased
-// until it expires, which only delays them.
-func (s *UnprocessedStore) claim(ctx context.Context, limit int, run func(context.Context, *pgxpool.Pool) ([]unprocessed.Row, error)) ([]unprocessed.Row, []string) {
+// claim runs one claim on every shard primary and keeps the first limit rows. With a
+// passStart, rows tried since then sort after the untried ones, matching the order of
+// sqlClaimOpen. Rows claimed beyond limit are released at once: a lease kept on them
+// hid most untried rows from the next calls for a whole minute.
+func (s *UnprocessedStore) claim(ctx context.Context, limit int, passStart time.Time, run func(context.Context, *pgxpool.Pool) ([]unprocessed.Row, error)) ([]unprocessed.Row, []string) {
 	perShard := fanOut(ctx, s.Shards, func(ctx context.Context, shard *Shard) claimed {
 		ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 		defer cancel()
@@ -136,11 +148,28 @@ func (s *UnprocessedStore) claim(ctx context.Context, limit int, run func(contex
 		}
 		rows = append(rows, result.rows...)
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].ReceivedAt.Before(rows[j].ReceivedAt) })
+	tried := func(row unprocessed.Row) bool { return !passStart.IsZero() && !row.LastAttemptAt.Before(passStart) }
+	sort.SliceStable(rows, func(i, j int) bool {
+		if tried(rows[i]) != tried(rows[j]) {
+			return !tried(rows[i])
+		}
+		return rows[i].ReceivedAt.Before(rows[j].ReceivedAt)
+	})
 	if len(rows) > limit {
+		s.release(ctx, rows[limit:])
 		rows = rows[:limit]
 	}
 	return rows, unavailable
+}
+
+// release drops the lease of claimed rows that this call will not process. A failed
+// release only leaves the lease to expire, as before.
+func (s *UnprocessedStore) release(ctx context.Context, rows []unprocessed.Row) {
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.MessageID)
+	}
+	_ = s.updateEverywhere(ctx, sqlRelease, ids)
 }
 
 type claimed struct {
@@ -164,6 +193,11 @@ func (s *UnprocessedStore) Park(ctx context.Context, row unprocessed.Row) error 
 	return s.updateEverywhere(ctx, sqlPark, row.MessageID)
 }
 
+// Touch records a try that left the row unchanged and releases its claim.
+func (s *UnprocessedStore) Touch(ctx context.Context, row unprocessed.Row) error {
+	return s.updateEverywhere(ctx, sqlTouch, row.MessageID)
+}
+
 func (s *UnprocessedStore) updateEverywhere(ctx context.Context, statement string, args ...any) error {
 	return s.onEveryShard(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, statement, args...)
@@ -171,12 +205,12 @@ func (s *UnprocessedStore) updateEverywhere(ctx context.Context, statement strin
 	})
 }
 
-// CountOpen counts open rows on the reachable shards.
-func (s *UnprocessedStore) CountOpen(ctx context.Context, source string) (int, error) {
+// CountOpen counts open rows not tried since passStart on the reachable shards.
+func (s *UnprocessedStore) CountOpen(ctx context.Context, source string, passStart time.Time) (int, error) {
 	counts := fanOut(ctx, s.Shards, func(ctx context.Context, shard *Shard) countResult {
 		var n int
 		err := s.readShard(ctx, shard, func(ctx context.Context, pool *pgxpool.Pool) error {
-			return pool.QueryRow(ctx, sqlCountOpen, source).Scan(&n)
+			return pool.QueryRow(ctx, sqlCountOpen, source, passStart).Scan(&n)
 		})
 		return countResult{n: n, err: err}
 	})

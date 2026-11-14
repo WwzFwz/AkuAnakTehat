@@ -25,7 +25,7 @@ func (s Service) Reprocess(ctx context.Context, source string, limit int) (Repor
 	if limit < 1 || limit > MaxLimit {
 		return Report{}, ErrBadRequest
 	}
-	rows, unavailable := s.Store.ClaimForReprocess(ctx, source, limit)
+	rows, unavailable := s.Store.ClaimForReprocess(ctx, source, limit, s.PassStart)
 	report := Report{Selected: len(rows), UnavailableUnits: unavailable, Partial: len(unavailable) > 0}
 	for _, row := range rows {
 		if s.reprocessRow(ctx, row) {
@@ -34,11 +34,13 @@ func (s Service) Reprocess(ctx context.Context, source string, limit int) (Repor
 			report.StillUnprocessed++
 		}
 	}
-	remaining, err := s.Store.CountOpen(ctx, source)
+	// Every row tried in this call now has a newer last attempt, so the count is only
+	// what later calls of this pass still have to take.
+	remaining, err := s.Store.CountOpen(ctx, source, s.PassStart)
 	if err != nil {
 		report.Partial = true
 	}
-	report.Remaining = max(remaining-report.StillUnprocessed, 0)
+	report.Remaining = remaining
 	return report, nil
 }
 
@@ -62,6 +64,9 @@ func (s Service) reprocessRow(ctx context.Context, row Row) bool {
 		return s.Store.MarkRecovered(ctx, row) == nil
 	}
 	if err == nil {
+		// The ingest path does not rewrite every row it leaves unresolved, so the try
+		// is recorded here; otherwise the pass picks the same rows again.
+		_ = s.Store.Touch(ctx, row)
 		return false
 	}
 	if row.Attempts+1 >= MaxAttempts {
