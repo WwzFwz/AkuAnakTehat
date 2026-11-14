@@ -1,0 +1,2 @@
+bnpb_alert_streams{service="notifier"} 0
+bnpb_alerts_pending_receipt{service="notifier"} 90560

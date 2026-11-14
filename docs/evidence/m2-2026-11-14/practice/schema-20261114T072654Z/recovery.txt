@@ -1,0 +1,9 @@
+## health 07:29:26
+pods not ready: fire-processor-f87fb6bcf-j6bz7(0/1,CrashLoopBackOff) 
+nodes: node-a=Ready node-c=Ready 
+GET /v1/hazards 200 0.049878s
+GET /v1/hazards 200 0.066557s
+GET /v1/hazards 200 0.034681s
+leader lines:
+/seismic-events: 94 requests from 07:26:08 to 07:29:25, gap min 1.96s median 2.11s max 2.20s, gaps under 1s: 0
+/volcanic-reports: 38 requests from 07:26:10 to 07:29:22, gap min 3.31s median 5.24s max 7.11s, gaps under 1s: 0

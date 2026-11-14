@@ -1,0 +1,3 @@
+Latihan "schema": 1 langkah
+  - t+5s call_mock_admin role= nodes=
+Permintaan 40b89276b63c dikirim. Lihat hasil dengan: kubectl logs -n tester-agent -l app=tester-agent
