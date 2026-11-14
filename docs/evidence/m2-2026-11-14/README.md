@@ -15,41 +15,53 @@ Kedua VM memakai adaptor *bridged* ke Wi-Fi dengan subnet privat 192.168.77.0/24
 
 Deploy memakai overlay sementara `deploy/overlays/two-node-ac`, yaitu `two-node` dengan shard 1 di node a dan c, shard 2 di node c, dan shard 3 di node a. Setiap node memegang dua dari tiga shard. Kafka berjalan dengan dua broker dan *replication factor* 2.
 
+## Image yang diuji
+
+Docker tidak muat di memori laptop selama dua VM berjalan, jadi image perbaikan dibuat dengan menambah satu layer berisi binary `/service` baru di atas image `milestone-2`, lalu diimpor ke kedua node. Isi setiap image diperiksa sebelum dipakai dengan membandingkan hash binary lokal, binary di image, dan binary di pod.
+
+| Waktu (UTC) | Aggregator | Client API | Catatan |
+| --- | --- | --- | --- |
+| sampai 05:37 | kode `milestone-2` | kode `milestone-2` | Image `fix-20261114` dan `fix-20261114b` ternyata masih berisi binary lama, karena Git Bash mengubah path `/service` saat layer dibuat. Semua hasil sebelum 05:37 adalah kode lama |
+| 05:37 | `fix-20261114c` | `fix-20261114c` | Pertama kali kode perbaikan berjalan |
+| 05:41 | `fix-20261114d` | `fix-20261114c` | Salinan shard yang tidak menjawab dilewati |
+| 05:53 | `fix-20261114d` | `fix-20261114d` | Slot adaptif disetel ulang |
+| 06:04 dan 06:09 | `fix-20261114e`, lalu `f` | `fix-20261114d` | Perbaikan bertahap proses ulang. Uji P2.8, P3.4, dan P5.5 terakhir memakai `f` dan `d` |
+
 ## Ringkasan hasil
 
 | Kriteria | Hasil | File |
 | --- | --- | --- |
 | P1.1 sebaran | Katalog sintetis 30.000 gempa (`-seed 42`) tersimpan dalam sekitar 9 menit. Dari 66.669 HazardEvent, node-a memegang 66,5% dan node-c 67,2%. Tidak ada node yang memegang semua data | `distribution-*.json`, `p1-catalog-load.txt` |
 | P1.2 lonjakan satu wilayah | 5.000 gempa di Selatan Jawa terbagi 1.657, 1.687, dan 1.691 ke shard 1, 2, dan 3. CPU node-a 77% dan node-c 53% selama penyimpanan | `p1-spike.txt`, `p1-top-after-catalog.txt` |
-| P1.3 baca lintas shard | Saat shard 2 mati, Audit API menjawab 200 dengan `partial: true` dalam 0,55 detik. Client API menjawab 503 setelah 1,52 detik. Setelah perbaikan, 4 dari 6 permintaan dijawab 200 `partial` dalam 0,58 detik dan 2 masih 503 | `p1-read*.txt` |
+| P1.3 baca lintas shard | Lulus setelah perbaikan. Saat shard 2 mati, 8 dari 8 permintaan `/v1/hazards` dijawab 200 dengan `partial: true` dan `unavailable_units: ["shard-2"]` dalam 0,06 sampai 0,57 detik. Dengan kode lama jawabannya 503 setelah 1,52 detik, sedangkan Audit API sudah benar | `p1-read-after-fix.txt`, `p1-read.txt`, `p1-read-timing.txt` |
 | P2.1 tiga instance | Tiga Aggregator berjalan, dua di node-c dan satu di node-a. Belum di tiga node | `p2-leader.txt` |
 | P2.2 satu leader per sumber | Satu leader untuk BMKG dan satu untuk PVMBG. Jeda permintaan ke BMKG Mock bermedian 2,11 detik. Satu jeda 0,29 detik berasal dari pod leader yang sama. Tidak ada `source_ref_id` ganda lintas shard | `p2-leader.txt` |
 | P2.3 leader hilang | Pod leader BMKG dihapus, pod lain menjadi leader pada detik yang sama, jeda polling terpanjang 2,65 detik, tanpa data ganda | `p2-failover.txt` |
-| P2.7 throughput | Dengan 30 VU, satu Aggregator melayani 99 permintaan per detik tanpa galat. Pengukuran tiga Aggregator tidak sah karena node-c membeku di tengah uji | `throughput-30vu/` |
-| P2.8 ganti versi saat beban | Pada 40 VU, 5 dari 5.898 permintaan gagal (0,08%), semuanya *timeout* 1,5 detik saat rollout dan saat `rollout undo`. Belum lulus | `rolling-40vu-idle/` |
+| P2.7 throughput | Tidak terukur. Satu Aggregator melayani 82 sampai 99 permintaan per detik pada 30 VU, tetapi node-c membeku di tengah pengukuran tiga Aggregator pada ketiga percobaan | `throughput-30vu-node-c-stalled*` |
+| P2.8 ganti versi saat beban | Lulus setelah perbaikan. Pada 40 VU, 0 dari 6.119 permintaan gagal selama rollout ke versi lain dan `rollout undo`. Dengan kode lama 5 dari 5.898 permintaan gagal | `rolling-40vu-after-fix/`, `rolling-40vu-idle/` |
 | P3.1 perubahan skema | Field baru `confidence_level` diterima dan dicatat `schema_drift`. `rename`, `type_change`, dan `missing_field` ditahan sebagai `schema_incompatible` | `p3-schema.txt` |
 | P3.2 pesan tersimpan utuh | Payload asli, alasan, sumber, dan waktu terima bisa dibaca lewat Client API | `p3-schema.txt` |
 | P3.3 pesan rusak | `truncated`, `deep`, `invalid_utf8`, dan `oversized` ditahan, tidak ada pod yang restart, dan data BMKG tetap masuk | `p3-schema.txt` |
-| P3.4 proses ulang | Setelah `SCHEMA_ADAPTATIONS` diisi, 30 pesan `rename` dan `type_change` pulih tanpa data ganda. Pesan tanpa `volcano_id` dan body rusak tetap tertahan. Lewat Client API proses ulang belum berhasil, lihat temuan | `p3-reprocess.txt` |
+| P3.4 proses ulang | Lulus setelah perbaikan. Lewat Client API dengan `limit` 10, 14 panggilan menghabiskan antrean sampai `remaining` 0 dan memulihkan 63 pesan tanpa data ganda. Pesan tanpa `volcano_id` dan body rusak tetap tertahan, sesuai kebijakan | `p3-reprocess-after-fix.txt` |
 | P3.5 hanya BNPB Internal Ops | Media 403, Tim Lapangan 403, BNPB Ops 200 | `p3-access.txt` |
 | P3.6 laporan 202 tidak hilang | Dua kiriman dengan `report_id` sama dibalas 202 saat Aggregator berjumlah 0, lalu tersimpan tepat sekali setelah Aggregator hidup | `p3-field-report.txt` |
 | P5.1 peringatan kritis | Ketiga peringatan kritis di Notifier punya tanda terima. Ketiganya dibuat sebelum perangkat tersambung, jadi SLO 5 detik belum terukur | `alerts.json`, `receipts.jsonl` |
 | P5.2 pelanggar kontrak | Tidak ada data pelanggar selama sesi, jadi belum terbukti | `p5-breaker.txt` |
 | P5.3 sumber lain tetap cepat | Saat Sensor Pantai mati, `GET /v1/hazards?type=SEISMIC` dijawab dalam 20 sampai 43 ms | `p5-breaker.txt` |
 | P5.4 breaker | Breaker terbuka setelah 6 galat, lalu hanya satu *probe* per menit sementara 60 permintaan dipotong. COASTAL dijawab 200 dalam 21 ms dengan `DOWN` dan `stale_since`. Breaker menutup sendiri setelah sensor kembali | `p5-breaker.txt` |
+| P5.5 Tim Lapangan saat beban berlebih | Lulus setelah perbaikan. Dengan 200 VU Media, 106 dari 106 permintaan Tim Lapangan dijawab 200 (rata-rata 0,21 detik). Media mendapat 3.758 penolakan 429 terkendali dan galat di luar 429 hanya 0,29%. Slot Client API turun ke 20 di instance yang penuh. Dengan kode lama 100 VU Tim Lapangan sudah runtuh dengan 96% galat 503 | `p5-overload-media-200vu/`, `baseline-100/` |
 | Bonus kapasitas | HPA Client API naik dari 3 ke 4 lalu 5 saat CPU melewati 70%, lalu turun satu per menit kembali ke 3 | `hpa.txt` |
 
 ## Temuan dan perbaikan
 
-1. **Client API 503 saat satu shard mati.** Aggregator membaca data lalu status sumber secara berurutan, dan keduanya menunggu shard yang mati, sehingga total waktunya melewati batas 1,5 detik Client API. Perbaikan di `services/aggregator/internal/application/query/service.go` membaca status sumber bersamaan dengan data, dengan tes yang gagal pada kode lama. Sebagian permintaan masih memakan 1,5 detik di dalam Aggregator, dan penyebabnya belum ditemukan.
-2. **Polling PVMBG berhenti setelah *fence*.** Saat produser periode lama menolak instance yang masih memegang partisi kontrol, loop polling berhenti tetapi partisi tetap di instance itu, sehingga tidak ada yang mem-*poll* PVMBG selama lebih dari 4 menit (`p2-leader.txt`). Perbaikan di `internal/adapter/inbound/kafka/leader_election.go` menjalankan ulang loop setelah `POLL_RESET_BACKOFF`, dengan tes yang gagal pada kode lama. Setelah image perbaikan dipasang, PVMBG kembali di-*poll*.
-3. **Proses ulang lewat Client API.** Proses ulang bersifat sinkron sehingga 126 pesan melewati batas 1,5 detik Client API. Dengan `limit` kecil, sepuluh pesan tertua yang tidak bisa dipulihkan terpilih terus, sehingga `remaining` tidak pernah turun. Belum diperbaiki.
-4. **Sistem runtuh tanpa penolakan terkendali.** Pada 40 VU tidak ada galat (p95 117 ms, sekitar 34 permintaan per detik). Pada 100 VU 96% permintaan gagal dengan 503 karena *timeout*, tanpa satu pun 429. Kapasitas ini dibatasi dua VM di satu laptop, tetapi perilaku runtuhnya relevan untuk P5.5.
-5. **Rollout masih menjatuhkan permintaan.** Kegagalan P2.8 berasal dari panggilan Client API ke Aggregator yang menunggu penuh 1,5 detik pada pod yang sedang berhenti. *Retry* tidak membantu karena percobaan pertama menghabiskan seluruh batas waktu.
-6. **Env lokal versi M1.** `env/aggregator.env` belum memuat `ANALYTICS_KEY` dan `AUDIT_TOKEN`, dan `env/clients.json` belum memuat scope M2, sehingga deploy pertama gagal di Aggregator dan rute ops ditolak. Keduanya dilengkapi secara manual di berkas lokal tanpa mengganti nilai yang ada.
-
-Image perbaikan `ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114` dibuat dengan menambah satu layer berisi binary `service` baru di atas image `milestone-2`, karena Docker tidak muat di memori laptop selama dua VM berjalan. Image ini dipakai untuk P2.8 dan untuk uji sesudah pukul 04:42 UTC.
+1. **Baca saat satu shard mati.** Aggregator membaca data lalu status sumber secara berurutan, dan keduanya menunggu shard yang mati. Shard yang mati juga tidak menolak koneksi, sehingga setiap permintaan membayar penuh batas waktunya. Perbaikannya membaca status sumber bersamaan dengan data (`query/service.go`), lalu melewati salinan shard yang baru saja tidak menjawab selama 2 detik sebelum satu permintaan mencobanya lagi (`postgres/read.go`).
+2. **Polling berhenti setelah *fence*.** Saat produser periode lama menolak instance yang masih memegang partisi kontrol, loop polling berhenti tetapi partisi tetap di instance itu. Pada sesi ini PVMBG tidak di-*poll* lebih dari 4 menit (`p2-leader.txt`). Perbaikan di `kafka/leader_election.go` menjalankan ulang loop setelah `POLL_RESET_BACKOFF`. Perbaikan ini teruji di tes unit, tetapi belum teramati di cluster karena *fence* tidak muncul lagi setelah image baru dipasang.
+3. **Retry Client API.** Percobaan pertama ke Aggregator memakai seluruh 1,5 detik, sehingga percobaan kedua tidak punya waktu saat pod Aggregator sedang berhenti. Kini percobaan pertama memakai 60% batas waktu dan percobaan kedua membuka koneksi baru.
+4. **Proses ulang lewat Client API.** Rute ops memakai *transport* yang batas tunggu header-nya 1,5 detik, sehingga batas 2 menit untuk proses ulang tidak pernah berlaku. Antrean juga tidak maju karena baris yang sama terpilih lagi, baris yang tidak berubah tidak dicatat sudah dicoba, dan baris yang diklaim berlebih tertahan lease satu menit. Ketiganya diperbaiki di `client-api` dan `postgres/unprocessed_repository.go`.
+5. **Beban berlebih.** Batas slot Client API statis 100 per instance, jauh di atas kemampuan Aggregator di lingkungan ini, sehingga semua permintaan antre sampai *timeout*. Kini slot menyesuaikan diri: *timeout*, 429, atau 503 dari Aggregator memotongnya separuh, dan setiap sukses menambahnya pelan. Media kehilangan slot lebih dulu. Nilainya terbaca di `bnpb_admission_limit`.
+6. **Env lokal versi M1.** `env/aggregator.env` belum memuat `ANALYTICS_KEY` dan `AUDIT_TOKEN`, dan `env/clients.json` belum memuat scope M2, sehingga deploy pertama gagal di Aggregator dan rute ops ditolak (`p3-schema-ops-scope-missing.txt`). Keduanya dilengkapi secara manual di berkas lokal tanpa mengganti nilai yang ada.
+7. **State fire-processor membengkak (belum diperbaiki).** Setelah sekitar 2,5 jam, `fire.db` berukuran 1,1 GB dengan 4,78 juta deteksi dan 636 ribu grup, karena grup yang melewati batas keterlambatan tidak pernah dibuang. Pemulihan saat start melewati batas 10 detik, sehingga fire-processor terjebak *crash loop* sejak sekitar 05:57. Ini perlu ditangani di P4.
 
 ## Kestabilan host
 
-node-c menjadi NotReady empat kali (sekitar 04:02, 04:10 sampai 04:16, 04:55, dan 05:13 UTC). Log kernelnya berisi *RCU stall* walaupun CPU host hanya terpakai sekitar 26%, jadi penyebabnya penjadwalan VirtualBox di atas Hyper-V, sama seperti node-b pada [7 November](../m2-2026-11-07/README.md). Uji yang terkena adalah pembacaan shard 2 pertama, P2.7 tiga Aggregator, dan proses ulang P3.4 pertama. Hasilnya disimpan apa adanya dan tidak dipakai sebagai bukti lulus. Uji beban 200 VU (`rolling-200vu`) dan 40 VU tepat sesudah beban berlebih (`rolling-40vu-after-overload`) juga disimpan sebagai catatan, bukan bukti P2.8.
+node-c menjadi NotReady tujuh kali (sekitar 04:02, 04:10 sampai 04:16, 04:55, 05:13, 05:49, dan dua kali saat uji P2.7). Log kernelnya berisi *RCU stall* walaupun CPU host hanya terpakai sekitar 26%, jadi penyebabnya penjadwalan VirtualBox di atas Hyper-V, sama seperti node-b pada [7 November](../m2-2026-11-07/README.md). Hasil yang terkena disimpan dengan akhiran `node-c-stalled` dan tidak dipakai sebagai bukti lulus. Hasil kode lama dan percobaan perantara juga disimpan apa adanya: `p1-read-old-image.txt`, `p1-read-client-split-only.txt`, `p3-reprocess-without-touch.txt`, `p3-reprocess-leased-rows.txt`, `p5-overload-media-300vu-first-tuning`, `rolling-200vu`, dan `rolling-40vu-after-overload`.

@@ -1,0 +1,78 @@
+[
+  {
+    "action": "set-image",
+    "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114e",
+    "started_at_seconds": 0.0,
+    "completed_after_seconds": 9.33,
+    "pods": [
+      {
+        "name": "aggregator-5bb44fc688-dxdsk",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114f",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-5bb44fc688-qkc2n",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114f",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-6947c9f4f-ccths",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114e",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-6947c9f4f-jbspd",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114e",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-6947c9f4f-s74c4",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114e",
+        "terminating": false
+      }
+    ]
+  },
+  {
+    "action": "undo",
+    "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114f",
+    "started_at_seconds": 9.91,
+    "completed_after_seconds": 12.09,
+    "pods": [
+      {
+        "name": "aggregator-5bb44fc688-64sq9",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114f",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-5bb44fc688-k46s2",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114f",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-5bb44fc688-l594c",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114f",
+        "terminating": false
+      },
+      {
+        "name": "aggregator-6947c9f4f-ccths",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114e",
+        "terminating": true
+      },
+      {
+        "name": "aggregator-6947c9f4f-jbspd",
+        "node": "node-c",
+        "image": "ghcr.io/wwzfwz/akuanaktehat-aggregator:fix-20261114e",
+        "terminating": true
+      }
+    ]
+  }
+]

@@ -1,0 +1,53 @@
+
+
+  █ THRESHOLDS 
+
+    auth_error_rate
+    ✓ 'rate<0.01' rate=0.00%
+
+    controlled_429
+    ✓ 'count>=0' count=11496
+
+    successful_requests
+    ✓ 'count>0' count=4145
+
+    system_error_rate
+    ✗ 'rate<0.01' rate=9.81%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 16092  209.654235/s
+    checks_succeeded...: 97.19% 15641 out of 16092
+    checks_failed......: 2.80%  451 out of 16092
+
+    ✗ sustained request returns data or controlled rejection
+      ↳  97% — ✓ 15641 / ✗ 451
+
+    CUSTOM
+    auth_error_rate................: 0.00%  0 out of 882
+    business_latency...............: avg=520.95ms min=13ms med=517.13ms max=3.21s p(90)=946.04ms p(95)=1.05s    p(99)=1.58s
+    business_requests..............: 16092  209.654235/s
+    controlled_429.................: 11496  149.77536/s
+    successful_requests............: 4145   54.003033/s
+    system_error_rate..............: 9.81%  451 out of 4596
+
+    HTTP
+    http_req_duration..............: avg=257.31ms min=0s   med=123.08ms max=4.16s p(90)=701.64ms p(95)=955.57ms p(99)=1.94s
+      { expected_response:true }...: avg=429.71ms min=0s   med=415.71ms max=3.21s p(90)=913.52ms p(95)=1.02s    p(99)=1.55s
+    http_req_failed................: 70.38% 11947 out of 16974
+    http_reqs......................: 16974  221.145351/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.27s    min=1s   med=1.12s    max=5.16s p(90)=1.72s    p(95)=1.97s    p(99)=3.1s 
+    iterations.....................: 16092  209.654235/s
+    vus............................: 110    min=18             max=300
+    vus_max........................: 300    min=300            max=300
+
+    NETWORK
+    data_received..................: 25 MB  326 kB/s
+    data_sent......................: 8.8 MB 115 kB/s
+
+
+
+time="2026-11-14T12:46:54+07:00" level=error msg="thresholds on metrics 'system_error_rate' have been crossed"

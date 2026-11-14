@@ -1,0 +1,25 @@
+# P3.4 through Client API with aggregator fix-20261114f, 06:09:47
+before:
+open PVMBG: 115 {'schema_incompatible: volcano_id': 30, 'truncated': 8, 'too_deep': 8, 'invalid_utf8': 7, 'oversized': 8, 'held_behind': 23, 'schema_incompatible: alert_level': 31}
+after 30 s of rename:
+open PVMBG: 130 {'schema_incompatible: volcano_id': 30, 'truncated': 8, 'too_deep': 8, 'invalid_utf8': 7, 'oversized': 8, 'held_behind': 23, 'schema_incompatible: alert_level': 46}
+deployment "aggregator" successfully rolled out
+binary local 39bf7b4ad446adb5 pod 39bf7b4ad446adb5
+reprocess in batches of 10 through Client API:
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":132,"partial":false,"unavailable_units":[]} HTTP 200 0.471798s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":122,"partial":false,"unavailable_units":[]} HTTP 200 0.463239s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":100,"partial":false,"unavailable_units":[]} HTTP 200 0.729465s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":102,"partial":false,"unavailable_units":[]} HTTP 200 0.425729s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":80,"partial":false,"unavailable_units":[]} HTTP 200 0.387671s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":82,"partial":false,"unavailable_units":[]} HTTP 200 0.483442s
+{"selected":10,"recovered":4,"still_unprocessed":6,"remaining":60,"partial":false,"unavailable_units":[]} HTTP 200 0.668440s
+{"selected":10,"recovered":10,"still_unprocessed":0,"remaining":62,"partial":false,"unavailable_units":[]} HTTP 200 0.445924s
+{"selected":10,"recovered":10,"still_unprocessed":0,"remaining":52,"partial":false,"unavailable_units":[]} HTTP 200 0.295973s
+{"selected":10,"recovered":8,"still_unprocessed":2,"remaining":42,"partial":false,"unavailable_units":[]} HTTP 200 0.298302s
+{"selected":10,"recovered":7,"still_unprocessed":3,"remaining":24,"partial":false,"unavailable_units":[]} HTTP 200 0.562731s
+{"selected":10,"recovered":10,"still_unprocessed":0,"remaining":2,"partial":false,"unavailable_units":[]} HTTP 200 0.368653s
+{"selected":10,"recovered":10,"still_unprocessed":0,"remaining":1,"partial":false,"unavailable_units":[]} HTTP 200 0.380346s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":0,"partial":false,"unavailable_units":[]} HTTP 200 0.327718s
+after:
+open PVMBG: 67 {'schema_incompatible: volcano_id': 30, 'truncated': 8, 'too_deep': 8, 'invalid_utf8': 7, 'oversized': 8, 'held_behind': 6}
+cross-shard duplicate check done

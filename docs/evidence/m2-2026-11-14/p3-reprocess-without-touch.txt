@@ -1,0 +1,90 @@
+# P3.4 through Client API with client-api fix-20261114d and aggregator fix-20261114d, 06:02:33
+before:
+open PVMBG: 66 {"schema_incompatible: field wajib 'volcano_id' hilang": 30}
+after 30 s of rename:
+open PVMBG: 81 {"schema_incompatible: field wajib 'volcano_id' hilang": 30, "schema_incompatible: field wajib 'alert_level' hilang": 15}
+deployment "aggregator" successfully rolled out
+reprocess in batches of 10 through Client API:
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":83,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.215766s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":73,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.505862s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":63,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.632323s
+{"selected":10,"recovered":4,"still_unprocessed":6,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.222997s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.488725s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.756147s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.387429s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.409721s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.444056s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.492866s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.487272s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.413622s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.539798s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.453809s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.508364s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.429495s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.803818s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.567821s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.468797s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.530050s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.452731s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.525247s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.474421s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.447205s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.405342s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.396690s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.705740s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.374754s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.396630s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.528690s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.436493s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.376382s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.410619s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.415883s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.396938s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.402368s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.352746s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.518800s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.411110s
+{"selected":10,"recovered":0,"still_unprocessed":10,"remaining":53,"partial":false,"unavailable_units":[]}
+ HTTP 200 0.508296s
+after:
+open PVMBG: 89 {"schema_incompatible: field wajib 'volcano_id' hilang": 30, "schema_incompatible: field wajib 'alert_level' hilang": 11}
+cross-shard duplicate check done
