@@ -1,0 +1,55 @@
+{
+  "one": {
+    "replicas": 1,
+    "successful_per_second": 87.24,
+    "successful_requests": 5249,
+    "system_error_rate": 0,
+    "controlled_429": 0,
+    "p95_ms": 372.89328,
+    "pods": [
+      {
+        "name": "aggregator-5bb44fc688-xjgd6",
+        "node": "node-a",
+        "ready": true
+      }
+    ]
+  },
+  "three": {
+    "replicas": 3,
+    "successful_per_second": 98.48,
+    "successful_requests": 5921,
+    "system_error_rate": 0,
+    "controlled_429": 0,
+    "p95_ms": 338.0711,
+    "pods": [
+      {
+        "name": "aggregator-5bb44fc688-4ltkb",
+        "node": "node-c",
+        "ready": true
+      },
+      {
+        "name": "aggregator-5bb44fc688-mkwdb",
+        "node": "node-c",
+        "ready": true
+      },
+      {
+        "name": "aggregator-5bb44fc688-xjgd6",
+        "node": "node-a",
+        "ready": true
+      }
+    ]
+  },
+  "ratio": 1.13,
+  "target": 2.0,
+  "passes": false,
+  "client_api": {
+    "set_during_run": {
+      "RATE_LIMIT_RPS": "100000",
+      "RATE_LIMIT_BURST": "100000"
+    },
+    "restored_to": {
+      "RATE_LIMIT_RPS": null,
+      "RATE_LIMIT_BURST": null
+    }
+  }
+}

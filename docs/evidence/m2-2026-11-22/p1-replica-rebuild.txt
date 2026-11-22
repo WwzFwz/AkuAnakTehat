@@ -1,0 +1,38 @@
+== 13:35:20 before reinit
+E1122 20:35:21.055666   32288 websocket.go:296] Unknown stream id 1, discarding message
++ Cluster: pg-shard-1 (7707865898489638972) ----+----+-----------+
+| Member       | Host       | Role    | State   | TL | Lag in MB |
++--------------+------------+---------+---------+----+-----------+
+| pg-shard-1-0 | 10.42.2.9  | Leader  | running | 11 |           |
+| pg-shard-1-1 | 10.42.0.24 | Replica | crashed |    |   unknown |
++--------------+------------+---------+---------+----+-----------+
+6	0/4024C0E8	no recovery target specified
+7	0/490000A0	no recovery target specified
+8	0/4B0000A0	no recovery target specified
+9	0/4D0000A0	no recovery target specified
+10	0/4E0000A0	no recovery target specified
+2026-11-22 13:35:19,311 INFO: Lock owner: pg-shard-1-0; I am pg-shard-1-1
+2026-11-22 13:35:19,405 INFO: starting as a secondary
+2026-11-22 13:35:19,410 INFO: Process 34565 is not postmaster, too much difference between PID file start time 1794720577 and process start time 1794703704.96
+2026-11-22 13:35:19,410 INFO: closed patroni connections to postgres
+2026-11-22 13:35:19,411 INFO: Process 34565 is not postmaster, too much difference between PID file start time 1794720577 and process start time 1794703704.96
+2026-11-22 13:35:19,435 INFO: Process 34565 is not postmaster, too much difference between PID file start time 1794720577 and process start time 1794703704.96
+2026-11-22 13:35:19,435 INFO: Telling pg_ctl that it is safe to ignore postmaster.pid for process 34565
+2026-11-22 13:35:19 UTC [46569]: [1-1] 6b02ef97.b5e9 0     FATAL:  pre-existing shared memory block (key 1747196, ID 10) is still in use
+2026-11-22 13:35:19 UTC [46569]: [2-1] 6b02ef97.b5e9 0     HINT:  Terminate any old server processes associated with data directory "/home/postgres/pgdata/pgroot/data".
+2026-11-22 13:35:20,045 INFO: postmaster pid=46569
+== 13:35:23 patronictl reinit pg-shard-1 pg-shard-1-1 --force
++ Cluster: pg-shard-1 (7707865898489638972) ----+----+-----------+
+| Member       | Host       | Role    | State   | TL | Lag in MB |
++--------------+------------+---------+---------+----+-----------+
+| pg-shard-1-0 | 10.42.2.9  | Leader  | running | 11 |           |
+| pg-shard-1-1 | 10.42.0.24 | Replica | crashed |    |   unknown |
++--------------+------------+---------+---------+----+-----------+
+Success: reinitialize for member pg-shard-1-1
+== 13:36:31 after reinit, 68 s
++ Cluster: pg-shard-1 (7707865898489638972) ------+----+-----------+
+| Member       | Host       | Role    | State     | TL | Lag in MB |
++--------------+------------+---------+-----------+----+-----------+
+| pg-shard-1-0 | 10.42.2.9  | Leader  | running   | 11 |           |
+| pg-shard-1-1 | 10.42.0.24 | Replica | streaming | 11 |         0 |
++--------------+------------+---------+-----------+----+-----------+

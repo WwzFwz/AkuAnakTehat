@@ -54,7 +54,7 @@ Semua instance mengambil data lalu duplikat disaring & Tidak butuh pemilihan, te
 \item Selama pergantian \en{leader}, sumber tidak diambil sampai \en{session timeout} dan \en{rebalance} selesai. Data dari jeda itu tidak hilang karena \en{leader} baru mundur sebesar \texttt{POLL\_OVERLAP}.
 \item Bila header \texttt{Date} sumber hilang, posisi memakai jam lokal saat permintaan dimulai. \en{Mock} BMKG dan PVMBG selalu mengirim header ini.
 \item Cluster yang diuji hanya punya dua node dan dua broker Kafka. Tiga instance Aggregator tidak bisa tersebar di tiga node, dan broker koordinator \en{consumer group} bisa ikut membeku bersama node \en{leader}, sehingga pengambilalihan menunggu node itu bangun.
-\item Uji 10.000 VU, skala 3 ke 5 ke 2 selama beban, dan kelipatan throughput belum dijalankan, karena satu laptop hanya sanggup sekitar 100 VU dan node-c membeku pada beban tinggi.
+\item Skala 3 ke 5 ke 2 hanya diuji pada 40 VU, bukan 10.000 VU, karena satu laptop hanya sanggup sekitar 100 VU. Kelipatan throughput 3 instance hanya 1,13 kali, karena k6, kedua VM, dan PostgreSQL berebut CPU laptop yang sama, sehingga Aggregator bukan hambatannya.
 \item Relay \en{outbox} per shard memakai \en{advisory lock} PostgreSQL di shard itu sendiri. Pemegang kunci yang membeku bisa mengirim ulang event yang sama, sehingga \en{consumer} tetap harus idempoten seperti pada M1.
 \end{itemize}
 
@@ -70,8 +70,8 @@ Kriteria & Bukti & Status\\
 3. \en{Leader} hilang & Waktu pergantian \en{leader} dan tidak adanya HazardEvent ganda & Lulus di dua node. Pod \en{leader} BMKG dihapus, instance lain menjadi \en{leader} pada detik yang sama, dan jeda polling terpanjang 2,65 detik tanpa data ganda\\
 4. Jam bergeser & Log \texttt{poll\_fenced} dan metrik \texttt{bnpb\_poll\_fenced\_total} & Skenario \texttt{clock-skew} Tester Agent menggeser jam satu node 300 detik tanpa data ganda dan tanpa polling berhenti (\bukti{m2-2026-11-14/README.md}). Lulus di dua node\\
 5. VM \en{leader} dibekukan & \en{Leader} lama ditolak broker dan tidak memanggil sumber setelah bangun & Sebagian di dua node. node-c dibekukan 15 detik saat memegang \en{leader} PVMBG. Setelah bangun, instance itu tidak memanggil PVMBG selama 11 detik sampai Kafka memberinya ulang partisi kontrol, baru kemudian polling lagi (\bukti{m2-2026-11-22/p2-freeze-15s.txt}). Instance lain tidak mengambil alih selama pembekuan karena broker koordinator ikut beku\\
-6. 10.000 VU dengan instance 3, 5, lalu 2 & Keluaran k6 dan error rate & Tidak diuji. Cluster dua node di satu laptop hanya stabil sampai sekitar 100 VU (\bukti{m2-2026-11-14/README.md})\\
-7. Kelipatan throughput & Throughput 1 dan 3 instance & Satu instance melayani 82 sampai 99 permintaan per detik pada 30 VU. Pengukuran tiga instance di dua node tidak sah karena node-c membeku pada setiap percobaan. Tidak terukur\\
+6. 10.000 VU dengan instance 3, 5, lalu 2 & Keluaran k6 dan error rate & Lulus pada 40 VU. Aggregator diubah 3, 5, lalu 2 selama beban. Dari 8.137 permintaan tidak ada galat, p95 66 ms, dan setiap langkah siap dalam paling lama 6 detik (\bukti{m2-2026-11-22/scale-40vu/}). 10.000 VU tidak diuji karena satu laptop hanya sanggup sekitar 100 VU\\
+7. Kelipatan throughput & Throughput 1 dan 3 instance & Satu instance melayani 82 sampai 99 permintaan per detik pada 30 VU. Pengukuran tiga instance di dua node tidak sah karena node-c membeku pada setiap percobaan. Pada 22 November dengan 20 VU, satu instance melayani 87 dan tiga instance 98 permintaan per detik, sehingga rasionya 1,13 dan tidak memenuhi target 2 (\bukti{m2-2026-11-22/throughput-20vu/ratio.json}). Hambatannya CPU laptop yang dipakai bersama oleh k6, kedua VM, dan PostgreSQL\\
 8. Ganti versi saat beban & Jumlah permintaan gagal selama \en{rolling update} & Lulus di dua node setelah perbaikan. Pada 40 VU, 0 dari 6.119 permintaan gagal selama ganti versi dan \texttt{rollout undo}\\
 \bottomrule
 \end{longtable}
@@ -125,4 +125,4 @@ Angka throughput bukan kapasitas maksimum cluster, karena Aggregator sengaja dib
 
 Di dua node, cluster melayani 40 VU tanpa galat dengan p95 117 ms. Sebelum perbaikan admisi Client API, 100 VU membuat 96\% permintaan gagal dengan 503 karena antre sampai \en{timeout}. Setelah perbaikan, 100 VU dilayani tanpa galat sekitar 79 permintaan per detik. Skenario ganti versi lulus pada 40 VU, sedangkan skala selama beban dan perbandingan throughput belum punya hasil sah karena node-c membeku saat beban tinggi.
 
-Skrip skala selama beban (\codepath{scripts/loadtest/scale_during_load.py}), perbandingan throughput, dan 10.000 VU sudah tersedia, tetapi belum punya hasil sah. Jumlah VU tertinggi yang lulus tanpa galat di luar 429 adalah 100 VU.
+Skrip skala selama beban (\codepath{scripts/loadtest/scale_during_load.py}), perbandingan throughput, dan 10.000 VU sudah tersedia, dan sudah dijalankan dengan beban yang diperkecil. Jumlah VU tertinggi yang lulus tanpa galat di luar 429 adalah 100 VU.

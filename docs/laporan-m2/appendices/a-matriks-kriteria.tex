@@ -13,16 +13,16 @@ P1.1 & Tiga shard dengan \en{hash} \texttt{hazard\_id}, dua salinan per shard di
 P1.2 & \en{Hash} menyebar lonjakan satu wilayah, beban dibaca dari metrik node & \ref{sec:p1} & Lulus di dua node\\
 P1.3 & Baca paralel semua shard dengan penanda \texttt{partial} & \ref{sec:p1} & Lulus di dua node\\
 P1.4 & Replikasi sinkron Patroni dan baca dari \en{replica} & \ref{sec:p1} & Sebagian, data node tidak dihapus\\
-P1.5 & \texttt{replace-node.sh} dan \en{base backup} Patroni & \ref{sec:p1} & Tidak diuji, butuh node ketiga\\
-P1.6 & Salinan dipulihkan sebelum kehilangan berikutnya & \ref{sec:p1} & Tidak diuji\\
+P1.5 & \texttt{replace-node.sh} dan \en{base backup} Patroni & \ref{sec:p1} & Sebagian, hanya disk kosong pada satu salinan\\
+P1.6 & Salinan dipulihkan sebelum kehilangan berikutnya & \ref{sec:p1} & Sebagian, butuh reinit manual\\
 P1.7 & Agregasi lintas shard tanpa \en{cache} & \ref{sec:p1} & Sebagian, belum menampilkan angka sebagian\\
 P2.1 & Tiga instance Aggregator dengan \en{topology spread} & \ref{sec:p2} & Sebagian, tiga instance di dua node\\
 P2.2 & \en{Leader} per sumber dari \en{consumer group} & \ref{sec:p2} & Lulus di dua node\\
 P2.3 & Pergantian \en{leader} lewat \en{rebalance} & \ref{sec:p2} & Lulus di dua node\\
 P2.4 & \en{Fencing} dengan \en{epoch} transaksi dan posisi dari header \texttt{Date} & \ref{sec:p2} & Lulus di dua node\\
 P2.5 & \en{Leader} lama ditolak broker setelah bangun & \ref{sec:p2} & Sebagian di dua node\\
-P2.6 & Penskalaan manual Aggregator saat beban & \ref{sec:p2} & Tidak diuji\\
-P2.7 & Throughput 1 dan 3 instance & \ref{sec:p2} & Tidak terukur\\
+P2.6 & Penskalaan manual Aggregator saat beban & \ref{sec:p2} & Lulus pada 40 VU\\
+P2.7 & Throughput 1 dan 3 instance & \ref{sec:p2} & Tidak lulus, rasio 1,13\\
 P2.8 & \en{Rolling update} dengan \en{drain} dan \texttt{preStop} & \ref{sec:p2} & Lulus di dua node\\
 P3.1 & Kebijakan skema dan mode PVMBG Mock & \ref{sec:p3} & Lulus di dua node\\
 P3.2 & Tabel \texttt{unprocessed} & \ref{sec:p3} & Lulus di dua node\\
