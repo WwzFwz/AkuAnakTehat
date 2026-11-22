@@ -18,7 +18,7 @@ JWT Ed25519, \en{scope}, proyeksi, dan rotasi \en{refresh token} & Dipertahankan
 Klien membaca dari penyimpanan & Dipertahankan & Tetap, dengan \en{replica} sebagai cadangan baca & Sumber yang lambat tetap tidak menahan permintaan\\
 Tanpa TLS internal dan autentikasi Kafka & Dipertahankan & Tetap sebagai batasan & Tidak diminta M2, dan NetworkPolicy membatasi akses\\
 \en{Cache} ditunda & Dipertahankan & \en{Micro-cache} hanya dipasang bila pengukuran membutuhkannya & Kerumitan baru ditambah setelah terbukti perlu\\
-Docker Compose di satu host & Diubah & k3s dengan tiga node, dan Compose hanya untuk pengembangan dan CI & M2 mewajibkan Kubernetes\\
+Docker Compose di satu host & Diubah & k3s yang dirancang untuk tiga node dan diuji di dua node, sedangkan Compose hanya untuk pengembangan dan CI & M2 mewajibkan Kubernetes\\
 Satu PostgreSQL & Diubah & Tiga shard dengan \en{primary} dan \en{replica} & P1 melarang satu node menyimpan seluruh data\\
 Poller menulis langsung ke PostgreSQL & Diubah & \en{Leader} menulis ke Kafka, lalu pekerja \en{ingest} menyimpan & Satu jalur tulis dengan \en{fencing}, dan data tetap diterima saat shard \en{failover}\\
 \texttt{hazard\_id} berupa UUID acak & Diubah & UUIDv5 dari \texttt{source} dan \texttt{source\_ref\_id} & Proses ulang menghasilkan ID yang sama, dan lokasi shard bisa dihitung dari ID\\

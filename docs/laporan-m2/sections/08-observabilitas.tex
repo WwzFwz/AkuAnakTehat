@@ -44,6 +44,8 @@ Prometheus mengevaluasi dua belas aturan \en{alert}. Setiap \en{alert} punya pri
 
 \coderef{deploy/base/observability/prometheus/alerts.yaml}
 
-\pending{Lampirkan tangkapan layar \en{dashboard} Game Day dan contoh \en{trace} Jaeger dari cluster tiga node.}
+\begin{figure}[htbp]\centering\includegraphics[width=\linewidth]{assets/figures/21-grafana-game-day.png}\caption{\en{Dashboard} Game Day di Grafana saat node-c mati pada 22 November 2026. Salinan sehat per shard turun, jawaban \texttt{partial} naik, dan \en{leader} PVMBG belum berpindah.}\label{fig:grafana-game-day}\end{figure}
+
+Gambar~\ref{fig:grafana-game-day} memperlihatkan \en{dashboard} yang dipakai untuk menjelaskan kegagalan. Contoh jejak satu permintaan lintas layanan ada pada \bukti{m2-2026-11-14/p5-trace.txt}, sedangkan tampilan Jaeger ditunjukkan di video.
 
 \coderef{docs/api/metrics.md}

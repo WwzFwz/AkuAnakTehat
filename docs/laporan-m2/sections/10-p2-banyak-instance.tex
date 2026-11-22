@@ -53,6 +53,8 @@ Semua instance mengambil data lalu duplikat disaring & Tidak butuh pemilihan, te
 \begin{itemize}
 \item Selama pergantian \en{leader}, sumber tidak diambil sampai \en{session timeout} dan \en{rebalance} selesai. Data dari jeda itu tidak hilang karena \en{leader} baru mundur sebesar \texttt{POLL\_OVERLAP}.
 \item Bila header \texttt{Date} sumber hilang, posisi memakai jam lokal saat permintaan dimulai. \en{Mock} BMKG dan PVMBG selalu mengirim header ini.
+\item Cluster yang diuji hanya punya dua node dan dua broker Kafka. Tiga instance Aggregator tidak bisa tersebar di tiga node, dan broker koordinator \en{consumer group} bisa ikut membeku bersama node \en{leader}, sehingga pengambilalihan menunggu node itu bangun.
+\item Uji 10.000 VU, skala 3 ke 5 ke 2 selama beban, dan kelipatan throughput belum dijalankan, karena satu laptop hanya sanggup sekitar 100 VU dan node-c membeku pada beban tinggi.
 \item Relay \en{outbox} per shard memakai \en{advisory lock} PostgreSQL di shard itu sendiri. Pemegang kunci yang membeku bisa mengirim ulang event yang sama, sehingga \en{consumer} tetap harus idempoten seperti pada M1.
 \end{itemize}
 
@@ -63,13 +65,13 @@ Semua instance mengambil data lalu duplikat disaring & Tidak butuh pemilihan, te
 Kriteria & Bukti & Status\\
 \midrule
 \endhead
-1. Tiga instance di node berbeda & \texttt{kubectl get pods -o wide} & Tiga instance berjalan di dua node (\bukti{m2-2026-11-14/README.md}). Menunggu uji tiga node\\
+1. Tiga instance di node berbeda & \texttt{kubectl get pods -o wide} & Sebagian. Tiga instance berjalan di belakang Traefik, tetapi cluster hanya punya dua node sehingga dua instance berbagi node (\bukti{m2-2026-11-14/README.md})\\
 2. Tiap sumber diambil tepat sekali & Log \texttt{poll\_leader\_acquired} semua instance dan log permintaan di \en{mock} & Lulus di dua node. Satu \en{leader} per sumber, jeda permintaan BMKG bermedian 2,11 detik, dan dua permintaan berdekatan selalu berasal dari \en{leader} yang sama\\
 3. \en{Leader} hilang & Waktu pergantian \en{leader} dan tidak adanya HazardEvent ganda & Lulus di dua node. Pod \en{leader} BMKG dihapus, instance lain menjadi \en{leader} pada detik yang sama, dan jeda polling terpanjang 2,65 detik tanpa data ganda\\
-4. Jam bergeser & Log \texttt{poll\_fenced} dan metrik \texttt{bnpb\_poll\_fenced\_total} & Skenario \texttt{clock-skew} Tester Agent menggeser jam satu node 300 detik tanpa data ganda dan tanpa polling berhenti. Menunggu uji tiga node\\
-5. VM \en{leader} dibekukan & \en{Leader} lama ditolak broker dan tidak memanggil sumber setelah bangun & Menunggu uji tiga node\\
-6. 10.000 VU dengan instance 3, 5, lalu 2 & Keluaran k6 dan error rate & Menunggu \en{load test} tiga node\\
-7. Kelipatan throughput & Throughput 1 dan 3 instance & Satu instance melayani 82 sampai 99 permintaan per detik pada 30 VU. Pengukuran tiga instance di dua node tidak sah karena node-c membeku pada setiap percobaan\\
+4. Jam bergeser & Log \texttt{poll\_fenced} dan metrik \texttt{bnpb\_poll\_fenced\_total} & Skenario \texttt{clock-skew} Tester Agent menggeser jam satu node 300 detik tanpa data ganda dan tanpa polling berhenti (\bukti{m2-2026-11-14/README.md}). Lulus di dua node\\
+5. VM \en{leader} dibekukan & \en{Leader} lama ditolak broker dan tidak memanggil sumber setelah bangun & Sebagian di dua node. node-c dibekukan 15 detik saat memegang \en{leader} PVMBG. Setelah bangun, instance itu tidak memanggil PVMBG selama 11 detik sampai Kafka memberinya ulang partisi kontrol, baru kemudian polling lagi (\bukti{m2-2026-11-22/p2-freeze-15s.txt}). Instance lain tidak mengambil alih selama pembekuan karena broker koordinator ikut beku\\
+6. 10.000 VU dengan instance 3, 5, lalu 2 & Keluaran k6 dan error rate & Tidak diuji. Cluster dua node di satu laptop hanya stabil sampai sekitar 100 VU (\bukti{m2-2026-11-14/README.md})\\
+7. Kelipatan throughput & Throughput 1 dan 3 instance & Satu instance melayani 82 sampai 99 permintaan per detik pada 30 VU. Pengukuran tiga instance di dua node tidak sah karena node-c membeku pada setiap percobaan. Tidak terukur\\
 8. Ganti versi saat beban & Jumlah permintaan gagal selama \en{rolling update} & Lulus di dua node setelah perbaikan. Pada 40 VU, 0 dari 6.119 permintaan gagal selama ganti versi dan \texttt{rollout undo}\\
 \bottomrule
 \end{longtable}
@@ -78,7 +80,7 @@ Uji di dua node menemukan dua celah. Pertama, ketika produser periode lama memag
 
 \coderef{services/aggregator/internal/adapter/inbound/kafka/leader\_election.go}
 
-\pending{Isi kriteria 1, 4, 5, dan 6 dari uji tiga node, dan ulangi kriteria 7 di tiga node.}
+Uji pembekuan pertama memakai 30 detik. Kubernetes lalu menganggap node-c mati dan mengusir pod di node itu, sehingga pod \en{leader} lama dihapus sebelum sempat terlihat ditolak broker, dan \en{leader} pengganti baru aktif sekitar 86 detik setelah panggilan terakhir. Hasil itu disimpan apa adanya (\bukti{m2-2026-11-22/p2-freeze-30s-evicted.txt}) dan tidak dipakai sebagai bukti lulus.
 
 \subsection{Jawaban butir laporan}
 
@@ -123,4 +125,4 @@ Angka throughput bukan kapasitas maksimum cluster, karena Aggregator sengaja dib
 
 Di dua node, cluster melayani 40 VU tanpa galat dengan p95 117 ms. Sebelum perbaikan admisi Client API, 100 VU membuat 96\% permintaan gagal dengan 503 karena antre sampai \en{timeout}. Setelah perbaikan, 100 VU dilayani tanpa galat sekitar 79 permintaan per detik. Skenario ganti versi lulus pada 40 VU, sedangkan skala selama beban dan perbandingan throughput belum punya hasil sah karena node-c membeku saat beban tinggi.
 
-\pending{Isi hasil skala selama beban dan throughput dari cluster tiga node, beserta jumlah VU tertinggi yang lulus.}
+Skrip skala selama beban (\codepath{scripts/loadtest/scale_during_load.py}), perbandingan throughput, dan 10.000 VU sudah tersedia, tetapi belum punya hasil sah. Jumlah VU tertinggi yang lulus tanpa galat di luar 429 adalah 100 VU.

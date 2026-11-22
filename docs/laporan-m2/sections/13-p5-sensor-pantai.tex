@@ -93,20 +93,20 @@ Kesehatan dari \texttt{/healthz} sensor & Mudah dibaca, tetapi tidak menangkap s
 Kriteria & Bukti & Status\\
 \midrule
 \endhead
-1. Event kritis sampai, p95 paling lama 5 detik & Di Compose, 3 dari 3 event kritis dikonfirmasi dalam 0,03 sampai 1,02 detik. Di k3s, 3 dari 3 sampai, lalu setelah perbaikan antrean, 5 event uji dikonfirmasi dalam 3,1 sampai 4,5 detik (\bukti{m2-streams-2026-11-07/k3s.md}) & Teruji di k3s dua node, menunggu \en{game day}\\
-2. Pelanggaran kontrak disisihkan & Tes unit validasi per item. Profil latihan tidak menghasilkan pelanggaran (\bukti{m2-streams-2026-11-07/README.md}) & Teruji di tes unit\\
+1. Event kritis sampai, p95 paling lama 5 detik & Di Compose, 3 dari 3 event kritis dikonfirmasi dalam 0,03 sampai 1,02 detik. Di k3s, 3 dari 3 sampai, lalu setelah perbaikan antrean, 5 event uji dikonfirmasi dalam 3,1 sampai 4,5 detik (\bukti{m2-streams-2026-11-07/k3s.md}) & Sebagian. Tidak ada event kritis yang hilang, dan uji 7 November lulus di bawah 5 detik setelah perbaikan, tetapi p95 pada skenario ujian belum terukur\\
+2. Pelanggaran kontrak disisihkan & Tes unit validasi per item. Profil latihan tidak menghasilkan pelanggaran (\bukti{m2-streams-2026-11-07/README.md}) & Sebagian, hanya teruji di tes unit karena profil latihan tidak mengirim pelanggaran\\
 3. Sumber lain tetap memenuhi latensi M1 & Saat sensor dimatikan 71 detik, Client API menjawab \texttt{type=SEISMIC} dalam 40 ms (\bukti{m2-streams-2026-11-07/k3s.md}). Pada 14 November, \texttt{type=SEISMIC} dijawab dalam 20 sampai 43 ms selama sensor mati (\bukti{m2-2026-11-14/p5-breaker.txt}) & Teramati di k3s, menunggu \en{load test}\\
 4. Permintaan tidak melonjak dan pulih sendiri & Breaker terbuka setelah 6 galat, lalu satu \en{probe} per menit sementara 60 permintaan dipotong, dan \texttt{type=COASTAL} dijawab dalam 21 ms dengan \texttt{DOWN} dan \texttt{stale\_since}. Data baru mengalir lagi setelah sensor-adapter mendeteksi sensor yang dimulai ulang (\bukti{m2-2026-11-14/README.md}) & Terpenuhi di k3s dua node\\
 5. Tim Lapangan dilayani, Media ditolak terkendali & Dengan 200 VU Media, 106 dari 106 permintaan Tim Lapangan dijawab 200, Media mendapat 3.758 penolakan 429, dan galat di luar 429 hanya 0,29\% (\bukti{m2-2026-11-14/p5-overload-media-200vu/sustained.txt}) & Lulus di dua node\\
-6. Kombinasi kegagalan tanpa intervensi & Lima skenario practice Tester Agent (\texttt{kill-leader}, \texttt{kill-store}, \texttt{schema}, \texttt{partition}, \texttt{clock-skew}) pulih sendiri tanpa data ganda (\bukti{m2-2026-11-14/README.md}) & Lulus di dua node, \texttt{wipe-node} menunggu tiga node\\
-7. Kegagalan dijelaskan dari data & Satu \en{correlation ID} menghubungkan polling BMKG, Aggregator, ketiga \en{consumer}, dan \texttt{alert\_raised} di Notifier dalam 0,8 detik (\bukti{m2-2026-11-14/p5-trace.txt}), ditambah metrik \nolinkurl{bnpb_sensor_breaker_state}, \nolinkurl{bnpb_sensor_data_age_seconds}, dan \nolinkurl{bnpb_sensor_requests_total} & Sebagian, \en{dashboard} belum dilampirkan\\
-8. Target keandalan jalur peringatan & SLO ditulis di \nolinkurl{docs/api/alerts.md}, dan pemakaiannya dihitung dari \nolinkurl{bnpb_alert_delivery_seconds} & Menunggu \en{game day}\\
+6. Kombinasi kegagalan tanpa intervensi & Lima skenario practice Tester Agent (\texttt{kill-leader}, \texttt{kill-store}, \texttt{schema}, \texttt{partition}, \texttt{clock-skew}) pulih sendiri tanpa data ganda (\bukti{m2-2026-11-14/README.md}) & Lulus di dua node. \texttt{wipe-node} tidak dijalankan karena shard-2 dan shard-3 hanya punya satu salinan di dua node\\
+7. Kegagalan dijelaskan dari data & Satu \en{correlation ID} menghubungkan polling BMKG, Aggregator, ketiga \en{consumer}, dan \texttt{alert\_raised} di Notifier dalam 0,8 detik (\bukti{m2-2026-11-14/p5-trace.txt}), ditambah metrik \nolinkurl{bnpb_sensor_breaker_state}, \nolinkurl{bnpb_sensor_data_age_seconds}, dan \nolinkurl{bnpb_sensor_requests_total} & Lulus. \en{Dashboard} Game Day saat node-c mati ada pada Gambar~\ref{fig:grafana-game-day}\\
+8. Target keandalan jalur peringatan & SLO ditulis di \nolinkurl{docs/api/alerts.md}, dan pemakaiannya dihitung dari \nolinkurl{bnpb_alert_delivery_seconds} & Sebagian. Target dan cara hitungnya ada, tetapi \en{error budget} belum bisa dihitung karena tidak ada perangkat yang tersambung selama sesi uji\\
 \bottomrule
 \end{longtable}
 
 SLO kriteria 1 belum bisa diukur ulang di dua node. Profil latihan hanya punya tiga observasi kritis dengan stasiun dan waktu simulasi yang sama untuk \en{seed} apa pun, sehingga sensor yang diulang menghasilkan \texttt{hazard\_id} yang sama dan Notifier dengan benar tidak membuat peringatan baru. Ketiga peringatan kritis diterima ketiga perangkat uji tanpa ada yang terlewat.
 
-\pending{Isi kriteria 1, 2, dan 8 dari profil ujian atau \en{game day}, dan lampirkan tangkapan layar \en{dashboard} saat sensor bermasalah.}
+Kriteria 1, 2, dan 8 bergantung pada profil ujian Sensor Pantai dan perangkat Tim Lapangan yang terus tersambung. Profil ujian baru bisa dijalankan setelah kuncinya dibagikan, sehingga hasilnya ditunjukkan di video.
 
 \subsection{Jawaban butir laporan}
 
@@ -152,9 +152,9 @@ Mengirim semuanya sekaligus & Mode \texttt{flood} & Halaman penuh diambil lagi s
 \bottomrule
 \end{longtable}
 
-\pending{Cocokkan tabel ini dengan dokumen kontrak dasar dan profil ujian Sensor Pantai, lalu tandai perilaku yang benar-benar teramati.}
+Hanya dua perilaku pertama yang teramati langsung saat uji. Perilaku lainnya ditemukan dari \en{string} biner dan diuji lewat tes unit, karena dokumen kontrak dasar dan profil ujian belum kami terima.
 
-\textbf{4. \en{Post-mortem}.} \en{Game day} belum dijalankan. Sebagai latihan, berikut \en{post-mortem} insiden yang terjadi saat uji di k3s pada 7 November 2026.
+\textbf{4. \en{Post-mortem}.} \en{Game day} lengkap dengan skenario ujian belum dijalankan, karena kuncinya baru dibagikan setelah tenggat. Berikut dua \en{post-mortem} dari insiden nyata saat uji di k3s. Yang pertama terjadi pada 7 November 2026.
 
 \begin{itemize}
 \item \textbf{Deteksi.} Klien uji Tim Lapangan mencatat latensi setiap tanda terima. Satu peringatan kritis baru dikonfirmasi 15,1 detik setelah \texttt{received\_at}, melebihi target 5 detik.
@@ -163,4 +163,11 @@ Mengirim semuanya sekaligus & Mode \texttt{flood} & Halaman penuh diambil lagi s
 \item \textbf{Mitigasi dan perbaikan.} Peringatan kritis kini didorong langsung, sedangkan peringatan biasa hanya dikirim lewat putaran ulang, paling banyak 20 per putaran. Dengan backlog yang sama, 5 peringatan kritis uji dikonfirmasi dalam 3,1 sampai 4,5 detik, dan jarak dari \texttt{alert\_raised} sampai tanda terima hanya 0,2 sampai 0,7 detik (\bukti{m2-streams-2026-11-07/k3s.md}).
 \end{itemize}
 
-\pending{Ganti atau lengkapi dengan \en{post-mortem} \en{game day}, termasuk pemakaian \en{error budget} jalur peringatan selama \en{game day}.}
+\en{Post-mortem} kedua berasal dari uji kehilangan node pada 22 November 2026.
+
+\begin{itemize}
+\item \textbf{Deteksi.} node-c dimatikan dengan sengaja. Panel salinan sehat per shard turun, panel jawaban \texttt{partial} naik, dan \texttt{kubectl get nodes} menandai node-c NotReady (Gambar~\ref{fig:grafana-game-day}).
+\item \textbf{Dampak.} Satu permintaan tepat saat node mati dijawab 503, sedangkan 22 permintaan berikutnya dijawab 200 dengan \texttt{partial: true} dalam paling lama 1,5 detik. shard-2 tidak terjangkau selama node mati karena hanya punya satu salinan, dan shard-1 sempat ikut hilang sekitar 89 detik sampai \en{replica} di node-a siap. Tidak ada perangkat Tim Lapangan yang tersambung, sehingga pemakaian \en{error budget} jalur peringatan tidak bisa dihitung.
+\item \textbf{Penyebab.} Cluster dua node menaruh shard-2 dan shard-3 masing-masing di satu node, dan VM node-c macet saat \en{boot} ulang di atas Hyper-V.
+\item \textbf{Mitigasi dan perbaikan.} VM node-c di-\en{reset} sekali, lalu node kembali Ready dan shard pulih tanpa intervensi lain. Perbaikan jangka panjangnya adalah tiga node di host yang stabil, sehingga setiap shard punya dua salinan (\bukti{m2-2026-11-22/README.md}).
+\end{itemize}

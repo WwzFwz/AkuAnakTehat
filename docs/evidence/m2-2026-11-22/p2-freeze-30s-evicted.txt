@@ -1,0 +1,20 @@
+start 2026-11-22T12:41:18Z
+2026-11-22T12:41:18Z pause bnpb-node-c for 30s
+2026-11-22T12:41:48Z resume bnpb-node-c
+end 2026-11-22T12:43:02Z
+== pod/aggregator-5bb44fc688-h8tnd node-c
+== pod/aggregator-5bb44fc688-vtb89 node-c
+2026-11-22T12:42:45.396719827Z poll_leader_acquired ,"service":"aggregator","source":"PVMBG"}
+== pod/aggregator-5bb44fc688-xjgd6 node-a
+2026-11-22T12:42:24.703990851Z poll_leader_released ,"service":"aggregator","source":"PVMBG"}
+2026-11-22T12:42:44.626373696Z poll_leader_acquired ,"service":"aggregator","source":"BMKG"}
+2026-11-22T12:42:45.027198879Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"8b311787-e7fc-4906-94ef-4557ebc8f789","trace_id":"","latency_ms
+2026-11-22T12:42:46.902106666Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"17ebb4a1-c94d-434a-9454-21f0798760be","trace_id":"","latency_ms
+2026-11-22T12:42:48.985687478Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"80fcfb53-696c-427c-bc18-23132d7f8c66","trace_id":"","latency_ms
+2026-11-22T12:42:51.146506339Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"acdb7054-08f8-4988-9bc4-965fb2733b19","trace_id":"","latency_ms
+2026-11-22T12:42:53.235326176Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"016ef6c3-7aca-4495-aba6-f5f418796589","trace_id":"","latency_ms
+2026-11-22T12:42:55.294502899Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"50a47979-5517-4321-b9f5-6790f012b649","trace_id":"","latency_ms
+2026-11-22T12:42:57.393119921Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"7c6f85bc-94e1-4538-ba45-46df36de04cc","trace_id":"","latency_ms
+2026-11-22T12:42:59.441625393Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"c12fc1bb-a146-4801-a358-e0f69ce05703","trace_id":"","latency_ms
+2026-11-22T12:43:01.626565603Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"154d1384-317f-4521-90fd-f2da5c26f6fa","trace_id":"","latency_ms
+2026-11-22T12:43:03.781634481Z outbound_call ,"service":"aggregator","dependency":"bmkg","operation":"/seismic-events","correlation_id":"8f642013-1d7d-497b-8f45-fbb7ed04513d","trace_id":"","latency_ms

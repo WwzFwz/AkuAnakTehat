@@ -94,15 +94,15 @@ Kriteria & Bukti & Status\\
 1. HazardEvent WILDFIRE sesuai Definisi Kebakaran & Replay seluruh feed latihan menghasilkan 13.000 kebakaran aktif, sama persis dengan referensi \en{batch} (\bukti{m2-streams-2026-11-07/p4-reference.md}) & Terpenuhi pada feed latihan\\
 2. Pengelompokan dengan waktu deteksi & 0 deteksi terlambat setelah perbaikan \en{watermark}, dan tes \nolinkurl{TestStragglerAfterSilentPeriodIsNotLate} (\bukti{m2-streams-2026-11-07/README.md}) & Terpenuhi\\
 3. \texttt{update} dan \texttt{retract} memperbarui event & 3 kebakaran \texttt{shrunk} pada replay, dengan event yang sama diperbarui (\bukti{m2-streams-2026-11-07/p4-reference.md}) & Terpenuhi\\
-4. Lonjakan 60 kali & Backlog 882 ribu kejadian tersusul dalam sekitar 7 menit, pemroses mutakhir 21 detik setelahnya, dan p95 sampai tersimpan paling lama 10 detik (\bukti{m2-streams-2026-11-07/k3s.md}) & Sebagian, panel \en{dashboard} belum ada\\
+4. Lonjakan 60 kali & Backlog 882 ribu kejadian tersusul dalam sekitar 7 menit, pemroses mutakhir 21 detik setelahnya, dan p95 sampai tersimpan paling lama 10 detik (\bukti{m2-streams-2026-11-07/k3s.md}) & Sebagian. Ketertinggalan terlihat di metrik \en{lag}, tetapi panel khususnya belum ada\\
 5. Pemroses mati di tengah pengenalan & Pod dihapus lalu lanjut dari offset 888273. Pod dipindah ke node dengan disk kosong lalu membangun ulang 13.948 kebakaran yang sama dengan Audit API (\bukti{m2-streams-2026-11-07/k3s.md}) & Terpenuhi di k3s dua node\\
-6. Perbandingan dengan referensi asisten & 13.000 dari 13.000 cocok dengan referensi \en{batch} buatan sendiri (\bukti{m2-streams-2026-11-07/p4-reference.md}) & Menunggu referensi asisten\\
-7. Feed live saat demo & Belum direkam & Menunggu demo\\
+6. Perbandingan dengan referensi asisten & 13.000 dari 13.000 cocok dengan referensi \en{batch} buatan sendiri (\bukti{m2-streams-2026-11-07/p4-reference.md}) & Sebagian. Referensi asisten baru dibagikan setelah tenggat, sehingga yang dibandingkan adalah referensi buatan sendiri\\
+7. Feed live saat demo & Ditunjukkan di video & Bagian demo\\
 8. Putus dan menyambung & Feed menutup koneksi 5 kali dan konektor dimatikan paksa, dengan \nolinkurl{bnpb_feed_gaps_total} tetap 0. Di k3s, pod konektor baru mulai tepat di offset 888280 (\bukti{m2-streams-2026-11-07/k3s.md}) & Terpenuhi\\
 \bottomrule
 \end{longtable}
 
-\pending{Tambahkan panel Grafana yang memperlihatkan ketertinggalan selama lonjakan, ulangi pengukuran di cluster tiga node, dan isi kriteria 6 setelah referensi asisten diterima.}
+Sejak 14 November fire-processor terjebak \en{crash loop}, karena grup yang melewati batas keterlambatan tidak pernah dibuang sehingga state SQLite tumbuh sampai 1,1 GB dan pemulihan saat start melewati batas waktunya. Hasil di tabel ini diambil pada 7 November sebelum masalah itu muncul. Perbaikannya adalah membuang grup yang sudah selesai dikenali, dan hal ini dinyatakan sebagai batasan.
 
 \subsection{Jawaban butir laporan}
 

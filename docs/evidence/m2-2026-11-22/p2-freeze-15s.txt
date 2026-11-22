@@ -1,0 +1,21 @@
+start 2026-11-22T12:43:35Z leader pod/aggregator-5bb44fc688-vtb89 node-c
+2026-11-22T12:43:35Z pause bnpb-node-c for 15s
+2026-11-22T12:43:50Z resume bnpb-node-c
+== old leader pod/aggregator-5bb44fc688-vtb89 after resume
+2026-11-22T12:44:01.217205939Z poll_leader_acquired ,"service":"aggregator","source":"PVMBG"}
+2026-11-22T12:44:03.490045461Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"2c087c52-bf6f-4710-8049-65ff224f09b6","t
+2026-11-22T12:44:07.277007396Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"439c578c-4e83-4369-a879-892497fdee90","t
+2026-11-22T12:44:13.713277874Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"861ea809-5ad2-4d00-acfb-5ae777a095a7","t
+2026-11-22T12:44:17.959100174Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"6c1d2268-01ad-416b-b37f-c03f70d87d0c","t
+2026-11-22T12:44:25.228928496Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"c8d4783b-cad7-437a-8a18-de917b9ec642","t
+2026-11-22T12:44:30.484380676Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"a7a1cc00-e0c7-4deb-8b3f-d571590f9b4b","t
+2026-11-22T12:44:34.16720645Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"841fb4fc-a825-4d31-8308-36df5e69a4ba","tr
+2026-11-22T12:44:41.334742487Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"b01410db-1c4f-4648-babc-cd3bd889c04d","t
+2026-11-22T12:44:45.333442284Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"871bd48a-4101-40c4-9e74-75549751b58d","t
+2026-11-22T12:44:49.465718827Z outbound_call ,"service":"aggregator","dependency":"pvmbg","operation":"/volcanic-reports","correlation_id":"e9c1c408-fc54-450d-8a04-a1c91df4001a","t
+== other pod/aggregator-5bb44fc688-h8tnd node-c
+== other pod/aggregator-5bb44fc688-xjgd6 node-a
+NAME                          READY   STATUS    RESTARTS   AGE     IP            NODE     NOMINATED 
+aggregator-5bb44fc688-h8tnd   1/1     Running   0          3m13s   10.42.2.254   node-c   <none>    
+aggregator-5bb44fc688-vtb89   1/1     Running   0          3m13s   10.42.2.253   node-c   <none>    
+aggregator-5bb44fc688-xjgd6   1/1     Running   0          7d22h   10.42.0.55    node-a   <none>    

@@ -1,0 +1,33 @@
+12:46:10 poweroff node-c
+NAME     STATUS     ROLES                  AGE   VERSION
+node-a   Ready      control-plane,master   10d   v1.31.6+k3s1
+node-c   NotReady   <none>                 10d   v1.31.6+k3s1
+aggregator-5bb44fc688-4ffwx           0/1     Pending            0                103s    <none>        <none>
+aggregator-5bb44fc688-5fxmm           0/1     Pending            0                102s    <none>        <none>
+aggregator-5bb44fc688-h8tnd           1/1     Terminating        0                6m35s   10.42.2.254   node-c
+aggregator-5bb44fc688-vtb89           1/1     Terminating        0                6m35s   10.42.2.253   node-c
+aggregator-5bb44fc688-xjgd6           1/1     Running            0                7d22h   10.42.0.55    node-a
+client-api-764bf657d6-g79pl           0/1     Pending            0                103s    <none>        <none>
+client-api-764bf657d6-r7bzk           1/1     Terminating        0                6m35s   10.42.2.2     node-c
+client-api-764bf657d6-vn2n2           1/1     Running            0                7d22h   10.42.0.56    node-a
+kafka-0                               1/1     Terminating        0                5m59s   10.42.2.3     node-c
+kafka-1                               1/1     Running            0                8d      10.42.0.23    node-a
+pg-shard-1-0                          1/1     Terminating        0                5m56s   10.42.2.4     node-c
+pg-shard-1-1                          0/1     Running            0                8d      10.42.0.24    node-a
+pg-shard-2-0                          1/1     Terminating        0                5m55s   10.42.2.5     node-c
+pg-shard-3-0                          1/1     Running            0                8d      10.42.0.25    node-a
+12:48:21 start node-c
+12:51:46 shards ready=2
+kafka-0                               1/1     Terminating        0                 9m25s   10.42.2.3     node-
+kafka-1                               1/1     Running            0                 8d      10.42.0.23    node-
+pg-shard-1-0                          1/1     Terminating        0                 9m22s   10.42.2.4     node-
+pg-shard-1-1                          0/1     Running            0                 8d      10.42.0.24    node-
+pg-shard-2-0                          1/1     Terminating        0                 9m21s   10.42.2.5     node-
+pg-shard-3-0                          1/1     Running            0                 8d      10.42.0.25    node-
+12:59:55 node-c Ready, store pods ready=6
+kafka-0                               1/1     Running            0               72s     10.42.2.11 
+kafka-1                               1/1     Running            0               8d      10.42.0.23 
+pg-shard-1-0                          1/1     Running            0               75s     10.42.2.9  
+pg-shard-1-1                          1/1     Running            0               8d      10.42.0.24 
+pg-shard-2-0                          1/1     Running            0               74s     10.42.2.10 
+pg-shard-3-0                          1/1     Running            0               8d      10.42.0.25 

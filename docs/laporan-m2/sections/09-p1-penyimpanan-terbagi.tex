@@ -55,6 +55,7 @@ Satu PostgreSQL dengan \en{replica} di setiap node & Tidak ada pembagian, karena
 \subsection{Batasan yang disadari}
 
 \begin{itemize}
+\item Cluster yang diuji hanya punya dua node, sehingga shard-2 dan shard-3 masing-masing hanya punya satu salinan. Kehilangan node beserta datanya akan menghilangkan HazardEvent di shard itu, dan penambahan node belum diuji.
 \item Jumlah shard tetap tiga. Menambah node menambah tempat salinan, tetapi tidak menambah jumlah shard.
 \item \texttt{synchronous\_mode\_strict} sengaja dimatikan. Ketika \en{replica} hilang, \en{primary} tetap menerima tulisan sendirian supaya sistem tetap tersedia, sehingga selama jendela itu hanya ada satu salinan.
 \item Baca lintas shard tidak memakai satu \en{snapshot} global. Setiap shard dibaca dengan \en{read committed} sendiri-sendiri, sehingga data yang masuk di tengah pembacaan bisa terlihat di satu shard tetapi belum di shard lain.
@@ -71,10 +72,10 @@ Kriteria & Bukti & Status\\
 1. Katalog dimuat tanpa satu node memegang semua data & Jumlah baris per shard dan bagian data tiap node dari \texttt{report\_distribution.py} & Teramati di dua node. Katalog sintetis 30.000 gempa tersimpan dalam sekitar 9 menit, dan dari 66.669 HazardEvent node-a memegang 66,5\% serta node-c 67,2\% (\bukti{m2-2026-11-14/README.md}). Ulang di tiga node\\
 2. Ketidakmerataan dan lonjakan & Jumlah baris per shard dan beban tiap node saat lonjakan & Teramati di dua node. Lonjakan 5.000 gempa di Selatan Jawa terbagi 1.657, 1.687, dan 1.691 ke ketiga shard, dengan CPU node-a 77\% dan node-c 53\%\\
 3. Baca lintas shard & Jawaban \texttt{/v1/hazards} gabungan ketiga shard dan jawaban \texttt{partial} saat shard dimatikan & Lulus di dua node setelah perbaikan. Saat shard 2 mati, 8 dari 8 permintaan dijawab 200 dengan \texttt{partial: true} dan \texttt{unavailable\_units} berisi \texttt{shard-2} dalam 0,06 sampai 0,57 detik\\
-4. Node dimatikan dan datanya dihapus & Checksum Audit API sebelum dan sesudah, dibandingkan dengan checksum asisten & Menunggu uji tiga node\\
-5. Node baru ikut menanggung data & Penempatan shard sebelum dan sesudah \texttt{replace-node.sh} & Menunggu uji tiga node\\
-6. Tahan kehilangan node berikutnya & Ulangi kriteria 4 pada node lain & Menunggu uji tiga node\\
-7. Dashboard analitik & Tangkapan layar dashboard, termasuk penanda belum lengkap & Menunggu dashboard\\
+4. Node dimatikan dan datanya dihapus & Checksum Audit API sebelum dan sesudah, dibandingkan dengan checksum asisten & Sebagian di dua node. node-c dimatikan tanpa menghapus datanya. Satu permintaan tepat saat node mati dijawab 503, lalu 22 permintaan berikutnya dijawab 200 dengan \texttt{partial: true} dalam paling lama 1,5 detik, dan Audit API menandai unit yang hilang. Setelah node-c kembali, checksum SATELIT dan SENSOR\_PANTAI sama persis dengan sebelum node mati (\bukti{m2-2026-11-22/p1-node-loss.txt}). Penghapusan data tidak diuji karena shard-2 hanya punya satu salinan di dua node\\
+5. Node baru ikut menanggung data & Penempatan shard sebelum dan sesudah \texttt{replace-node.sh} & Tidak diuji. Cluster dua node tidak punya node ketiga untuk dimasukkan, walaupun skripnya tersedia\\
+6. Tahan kehilangan node berikutnya & Ulangi kriteria 4 pada node lain & Tidak diuji karena bergantung pada kriteria 5\\
+7. Dashboard analitik & Tangkapan layar dashboard, termasuk penanda belum lengkap & Sebagian. Ketiga tampilan wajib muncul (Gambar~\ref{fig:analitik}). Saat node-c mati, halaman tetap terbuka dan menyatakan angka tidak tersedia tanpa menampilkan angka keliru (Gambar~\ref{fig:analitik-partial}), tetapi belum menampilkan angka sebagian beserta penandanya\\
 \bottomrule
 \end{longtable}
 
@@ -82,7 +83,11 @@ Uji di dua node menemukan bahwa \en{shard} yang mati tidak menolak koneksi, teta
 
 \coderef{services/aggregator/internal/adapter/outbound/postgres/read.go}
 
-\pending{Ulangi kriteria 1 sampai 3 di tiga node, isi kriteria 4 sampai 6, dan lampirkan tangkapan layar \en{dashboard} analitik untuk kriteria 7.}
+\begin{figure}[htbp]\centering\includegraphics[width=0.85\linewidth]{assets/figures/19-analitik.png}\caption{Dashboard analitik dalam kondisi normal, dengan jumlah per jenis bahaya, \en{line chart} terhadap waktu, jumlah per \en{severity}, dan jumlah per wilayah.}\label{fig:analitik}\end{figure}
+
+\begin{figure}[htbp]\centering\includegraphics[width=0.85\linewidth,trim=0 1100 0 0,clip]{assets/figures/20-analitik-partial.png}\caption{Dashboard analitik saat node-c mati. Halaman tetap terbuka dan menyatakan bahwa angka tidak tersedia.}\label{fig:analitik-partial}\end{figure}
+
+Kriteria 4 sampai 6 hanya bisa dibuktikan penuh dengan tiga node, karena dengan dua node setiap shard yang punya dua salinan membuat satu node menyimpan semua data, sehingga P1.1 dan P1.4 tidak bisa terpenuhi bersamaan. Kami memilih tetap memenuhi kriteria 1 dan membiarkan shard-2 dan shard-3 dengan satu salinan.
 
 \subsection{Jawaban butir laporan}
 

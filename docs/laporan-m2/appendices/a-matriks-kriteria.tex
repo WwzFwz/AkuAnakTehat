@@ -9,42 +9,42 @@ Tabel ini memetakan setiap kriteria spesifikasi ke mekanisme yang menjawabnya da
 Kriteria & Mekanisme & Bagian & Status\\
 \midrule
 \endhead
-P1.1 & Tiga shard dengan \en{hash} \texttt{hazard\_id}, dua salinan per shard di pasangan node berbeda & \ref{sec:p1} & Menunggu bukti\\
-P1.2 & \en{Hash} menyebar lonjakan satu wilayah, beban dibaca dari metrik node & \ref{sec:p1} & Menunggu bukti\\
-P1.3 & Baca paralel semua shard dengan penanda \texttt{partial} & \ref{sec:p1} & Sebagian\\
-P1.4 & Replikasi sinkron Patroni dan baca dari \en{replica} & \ref{sec:p1} & Menunggu bukti\\
-P1.5 & \texttt{replace-node.sh} dan \en{base backup} Patroni & \ref{sec:p1} & Menunggu bukti\\
-P1.6 & Salinan dipulihkan sebelum kehilangan berikutnya & \ref{sec:p1} & Menunggu bukti\\
-P1.7 & Agregasi lintas shard tanpa \en{cache} & \ref{sec:p1} & Menunggu dashboard\\
-P2.1 & Tiga instance Aggregator dengan \en{topology spread} & \ref{sec:p2} & Menunggu bukti\\
-P2.2 & \en{Leader} per sumber dari \en{consumer group} & \ref{sec:p2} & Menunggu bukti\\
-P2.3 & Pergantian \en{leader} lewat \en{rebalance} & \ref{sec:p2} & Menunggu bukti\\
-P2.4 & \en{Fencing} dengan \en{epoch} transaksi dan posisi dari header \texttt{Date} & \ref{sec:p2} & Menunggu bukti\\
-P2.5 & \en{Leader} lama ditolak broker setelah bangun & \ref{sec:p2} & Menunggu bukti\\
-P2.6 & Penskalaan manual Aggregator saat beban & \ref{sec:p2} & Menunggu \en{load test}\\
-P2.7 & Throughput 1 dan 3 instance & \ref{sec:p2} & Menunggu \en{load test}\\
-P2.8 & \en{Rolling update} dengan \en{drain} dan \texttt{preStop} & \ref{sec:p2} & Sebagian\\
-P3.1 & Kebijakan skema dan mode PVMBG Mock & \ref{sec:p3} & Menunggu bukti\\
-P3.2 & Tabel \texttt{unprocessed} & \ref{sec:p3} & Menunggu bukti\\
-P3.3 & Pemeriksaan body bertahap & \ref{sec:p3} & Menunggu bukti\\
-P3.4 & \texttt{SCHEMA\_ADAPTATIONS} dan proses ulang & \ref{sec:p3} & Menunggu bukti\\
-P3.5 & \en{Scope} \texttt{ops:failed:read} dan \texttt{ops:failed:write} & \ref{sec:p3} & Menunggu bukti\\
-P3.6 & 202 setelah \texttt{acks=all} dan kunci unik \texttt{report\_id} & \ref{sec:p3} & Menunggu bukti\\
+P1.1 & Tiga shard dengan \en{hash} \texttt{hazard\_id}, dua salinan per shard di pasangan node berbeda & \ref{sec:p1} & Lulus di dua node\\
+P1.2 & \en{Hash} menyebar lonjakan satu wilayah, beban dibaca dari metrik node & \ref{sec:p1} & Lulus di dua node\\
+P1.3 & Baca paralel semua shard dengan penanda \texttt{partial} & \ref{sec:p1} & Lulus di dua node\\
+P1.4 & Replikasi sinkron Patroni dan baca dari \en{replica} & \ref{sec:p1} & Sebagian, data node tidak dihapus\\
+P1.5 & \texttt{replace-node.sh} dan \en{base backup} Patroni & \ref{sec:p1} & Tidak diuji, butuh node ketiga\\
+P1.6 & Salinan dipulihkan sebelum kehilangan berikutnya & \ref{sec:p1} & Tidak diuji\\
+P1.7 & Agregasi lintas shard tanpa \en{cache} & \ref{sec:p1} & Sebagian, belum menampilkan angka sebagian\\
+P2.1 & Tiga instance Aggregator dengan \en{topology spread} & \ref{sec:p2} & Sebagian, tiga instance di dua node\\
+P2.2 & \en{Leader} per sumber dari \en{consumer group} & \ref{sec:p2} & Lulus di dua node\\
+P2.3 & Pergantian \en{leader} lewat \en{rebalance} & \ref{sec:p2} & Lulus di dua node\\
+P2.4 & \en{Fencing} dengan \en{epoch} transaksi dan posisi dari header \texttt{Date} & \ref{sec:p2} & Lulus di dua node\\
+P2.5 & \en{Leader} lama ditolak broker setelah bangun & \ref{sec:p2} & Sebagian di dua node\\
+P2.6 & Penskalaan manual Aggregator saat beban & \ref{sec:p2} & Tidak diuji\\
+P2.7 & Throughput 1 dan 3 instance & \ref{sec:p2} & Tidak terukur\\
+P2.8 & \en{Rolling update} dengan \en{drain} dan \texttt{preStop} & \ref{sec:p2} & Lulus di dua node\\
+P3.1 & Kebijakan skema dan mode PVMBG Mock & \ref{sec:p3} & Lulus di dua node\\
+P3.2 & Tabel \texttt{unprocessed} & \ref{sec:p3} & Lulus di dua node\\
+P3.3 & Pemeriksaan body bertahap & \ref{sec:p3} & Lulus di dua node\\
+P3.4 & \texttt{SCHEMA\_ADAPTATIONS} dan proses ulang & \ref{sec:p3} & Lulus di dua node\\
+P3.5 & \en{Scope} \texttt{ops:failed:read} dan \texttt{ops:failed:write} & \ref{sec:p3} & Lulus di dua node\\
+P3.6 & 202 setelah \texttt{acks=all} dan kunci unik \texttt{report\_id} & \ref{sec:p3} & Lulus di dua node\\
 P4.1 & Definisi Kebakaran bertahap di fire-processor, \texttt{hazard\_id} UUIDv5 & \ref{sec:p4} & Terpenuhi pada feed latihan\\
 P4.2 & \en{Watermark} median per satelit dan batas terlambat 6 jam & \ref{sec:p4} & Terpenuhi\\
 P4.3 & \texttt{update} dan \texttt{retract} menghitung ulang kelompok, dengan status \texttt{shrunk}, \texttt{retracted}, dan \texttt{merged} & \ref{sec:p4} & Terpenuhi\\
-P4.4 & Kafka sebagai penyangga, metrik ketertinggalan, dan p95 dari \nolinkurl{bnpb_ingest_lag_seconds} & \ref{sec:p4} & Sebagian, menunggu \en{dashboard}\\
-P4.5 & State, \en{outbox}, dan offset dalam satu transaksi SQLite & \ref{sec:p4} & Terpenuhi di k3s dua node\\
-P4.6 & Referensi \en{batch} sendiri dan \nolinkurl{fire_compare.py} & \ref{sec:p4} & Menunggu referensi asisten\\
-P4.7 & Feed live saat demo & \ref{sec:p4} & Menunggu demo\\
+P4.4 & Kafka sebagai penyangga, metrik ketertinggalan, dan p95 dari \nolinkurl{bnpb_ingest_lag_seconds} & \ref{sec:p4} & Sebagian, panel khusus belum ada\\
+P4.5 & State, \en{outbox}, dan offset dalam satu transaksi SQLite & \ref{sec:p4} & Terpenuhi\\
+P4.6 & Referensi \en{batch} sendiri dan \nolinkurl{fire_compare.py} & \ref{sec:p4} & Sebagian, referensi buatan sendiri\\
+P4.7 & Feed live saat demo & \ref{sec:p4} & Ditunjukkan di video\\
 P4.8 & Transaksi Kafka per batch dan posisi dari \texttt{feed\_offset} yang sudah di-\en{commit} & \ref{sec:p4} & Terpenuhi\\
-P5.1 & Topik \nolinkurl{bnpb.coastal.critical.v1}, SSE Notifier, dan tanda terima & \ref{sec:p5} & Teruji di k3s dua node\\
-P5.2 & Validasi kontrak per item dan \texttt{contract\_violation} ke \texttt{unprocessed} & \ref{sec:p5} & Teruji di tes unit\\
-P5.3 & \en{Bulkhead} satu permintaan dan pod sensor terpisah & \ref{sec:p5} & Teramati di k3s\\
-P5.4 & \en{Circuit breaker} dengan jeda berlipat dan kesehatan dari umur data & \ref{sec:p5} & Terpenuhi di k3s dua node\\
-P5.5 & Kelas prioritas Client API & \ref{sec:p5} & Menunggu implementasi\\
-P5.6 & Pemulihan otomatis seluruh komponen & \ref{sec:p5} & Menunggu \en{game day}\\
-P5.7 & Metrik, log, dan \en{trace} layanan stream & \ref{sec:p5} & Sebagian, menunggu \en{dashboard}\\
-P5.8 & SLO 99\% peringatan kritis dalam 5 detik & \ref{sec:p5} & Menunggu \en{game day}\\
+P5.1 & Topik \nolinkurl{bnpb.coastal.critical.v1}, SSE Notifier, dan tanda terima & \ref{sec:p5} & Sebagian, p95 skenario ujian belum terukur\\
+P5.2 & Validasi kontrak per item dan \texttt{contract\_violation} ke \texttt{unprocessed} & \ref{sec:p5} & Sebagian, hanya tes unit\\
+P5.3 & \en{Bulkhead} satu permintaan dan pod sensor terpisah & \ref{sec:p5} & Lulus di dua node\\
+P5.4 & \en{Circuit breaker} dengan jeda berlipat dan kesehatan dari umur data & \ref{sec:p5} & Lulus di dua node\\
+P5.5 & Kelas prioritas Client API & \ref{sec:p5} & Lulus di dua node\\
+P5.6 & Pemulihan otomatis seluruh komponen & \ref{sec:p5} & Lulus di dua node tanpa \texttt{wipe-node}\\
+P5.7 & Metrik, log, dan \en{trace} layanan stream & \ref{sec:p5} & Lulus\\
+P5.8 & SLO 99\% peringatan kritis dalam 5 detik & \ref{sec:p5} & Sebagian, \en{error budget} belum terhitung\\
 \bottomrule
 \end{longtable}

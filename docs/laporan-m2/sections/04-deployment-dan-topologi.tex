@@ -2,11 +2,13 @@
 \section{Deployment dan Topologi}
 \label{sec:deployment}
 
-Sistem berjalan di k3s dengan tiga node. Setiap node adalah VM VirtualBox dengan kernel sendiri, sehingga memenuhi syarat cluster dengan kernel terpisah. Semua komponen berada di namespace \texttt{sistem-informasi-kebencanaan-bnpb} dan dipasang dengan satu perintah \texttt{sh scripts/deploy/deploy.sh demo}.
+Sistem dirancang untuk k3s dengan tiga node, tetapi cluster yang diuji dan dipakai untuk demo berjalan dengan dua node, yaitu node-a dan node-c di laptop pertama. Setiap node adalah VM VirtualBox dengan kernel sendiri, sehingga cluster tetap memenuhi syarat minimal dua node dengan kernel terpisah. Cluster dua node dipasang dengan perintah deploy yang sama, dengan \en{overlay} \texttt{two-node-ac} sebagai argumen. Semua komponen berada di namespace \texttt{sistem-informasi-kebencanaan-bnpb} dan dipasang dengan satu perintah \texttt{sh scripts/deploy/deploy.sh demo}.
 
 \diagram{02-deployment}{Penempatan komponen pada node dan host fisik. Setiap shard punya dua salinan di dua node berbeda, sedangkan Aggregator dan broker Kafka tersebar satu per node.}{fig:deployment}
 
 \subsection{Penempatan komponen}
+
+Tabel berikut adalah penempatan rancangan tiga node. Pada cluster dua node, \en{overlay} \texttt{two-node-ac} menaruh shard-1 di node-a dan node-c, shard-2 hanya di node-c, dan shard-3 hanya di node-a, sedangkan Kafka berjalan dengan dua broker dan \en{replication factor} 2. Setiap node tetap memegang dua dari tiga shard, tetapi shard-2 dan shard-3 hanya punya satu salinan.
 
 Penempatan diatur dengan label node \texttt{bnpb.io/node}. Komponen yang menyimpan data ditempatkan secara tetap supaya setiap node hanya memegang sebagian data, sedangkan komponen tanpa data dibiarkan berpindah ketika node hilang.
 
@@ -35,8 +37,7 @@ Ada tiga jenis lalu lintas yang melintasi node. Pertama, Patroni mereplikasi set
 Node & Peran & Jenis & Host fisik & vCPU dan RAM node\\
 \midrule
 node-a & \en{Control plane} dan \en{worker} & VM VirtualBox 7.2.2 & ASUS ROG Flow X16 GV601RM & 4 vCPU, 5 GiB\\
-node-b & \en{Worker} & VM VirtualBox 7.2.2 & ASUS TUF A14 & 3 vCPU, 3,5 GiB\\
-node-c & \en{Worker} & VM VirtualBox 7.2.2 & ASUS TUF A14 & 3 vCPU, 3,5 GiB\\
+node-c & \en{Worker} & VM VirtualBox 7.2.2 & ASUS ROG Flow X16 GV601RM & 3 vCPU, 3,5 GiB\\
 \bottomrule
 \end{tabularx}
 
@@ -45,7 +46,7 @@ node-c & \en{Worker} & VM VirtualBox 7.2.2 & ASUS TUF A14 & 3 vCPU, 3,5 GiB\\
 Host & CPU dan RAM\\
 \midrule
 ASUS ROG Flow X16 GV601RM & AMD Ryzen 9 6900HS dengan 8 \en{core} dan 16 \en{thread}, RAM 16 GB yang terbaca 15,3 GiB oleh Windows\\
-ASUS TUF A14 & AMD Ryzen 7 8845HS dengan 8 \en{core} dan 16 \en{thread}, RAM 16 GB\\
+ASUS TUF A14, hanya untuk alat uji & AMD Ryzen 7 8845HS dengan 8 \en{core} dan 16 \en{thread}, RAM 16 GB\\
 \bottomrule
 \end{tabularx}
 
@@ -56,14 +57,13 @@ Semua node memakai Ubuntu Server 24.04.5 dan k3s v1.31.6. Pada laptop pertama Vi
 Node & Host & Alamat cluster\\
 \midrule
 node-a & ASUS ROG Flow X16 & 192.168.77.11, juga \en{control plane}\\
-node-b & ASUS TUF A14 & 192.168.77.12\\
 node-c & ASUS ROG Flow X16 & 192.168.77.13\\
 \bottomrule
 \end{tabularx}
 
-Kedua laptop terhubung ke satu jaringan Wi-Fi, dan setiap VM memakai adaptor \en{bridged} dengan alamat tetap di subnet privat 192.168.77.0/24. Subnet ini tidak pernah dibagikan DHCP jaringan mana pun. Alamat tetap di subnet jaringan kampus sempat bentrok dengan perangkat lain dalam hitungan menit, sedangkan subnet privat tetap bisa dipakai di atas Wi-Fi yang sama (\bukti{m2-2026-11-14/README.md}). Laptop pertama menjangkau cluster lewat \en{port forwarding} NAT VirtualBox ke node-a.
+Kedua VM memakai adaptor \en{bridged} ke Wi-Fi dengan alamat tetap di subnet privat 192.168.77.0/24. Subnet ini tidak pernah dibagikan DHCP jaringan mana pun. Alamat tetap di subnet jaringan kampus sempat bentrok dengan perangkat lain dalam hitungan menit, sedangkan subnet privat tetap bisa dipakai di atas Wi-Fi yang sama (\bukti{m2-2026-11-14/README.md}). Laptop pertama menjangkau cluster lewat \en{port forwarding} NAT VirtualBox ke node-a.
 
-Laptop kedua hanya kuat menjalankan satu VM, sehingga node-a dan node-c berada di laptop pertama. Dengan dua VM, RAM yang tersisa bagi Windows di laptop pertama tinggal 0,5 sampai 2 GB. Pada 14 November node-c beberapa kali menjadi NotReady karena \en{RCU stall} saat beban tinggi, walaupun CPU host hanya terpakai sekitar 26\%. Gejala yang sama dialami node-b pada percobaan 7 November (\bukti{m2-2026-11-07/README.md}). Penyebabnya penjadwalan VirtualBox di atas Hyper-V, sehingga hasil yang diambil saat node NotReady tidak dipakai sebagai bukti.
+node-b sempat dijalankan di laptop kedua, tetapi jaringan antar-laptop di Wi-Fi kampus hanya mengalirkan sekitar 50 KB/s, sehingga node-b dikeluarkan dan kedua node berada di laptop pertama. Dengan dua VM, RAM yang tersisa bagi Windows tinggal 0,5 sampai 2 GB. Pada 14 November node-c beberapa kali menjadi NotReady karena \en{RCU stall} saat beban tinggi, walaupun CPU host hanya terpakai sekitar 26\%. Gejala yang sama dialami node-b pada percobaan 7 November (\bukti{m2-2026-11-07/README.md}). Penyebabnya penjadwalan VirtualBox di atas Hyper-V, sehingga hasil yang diambil saat node NotReady tidak dipakai sebagai bukti.
 
 \subsection{Sumber daya dan label}
 

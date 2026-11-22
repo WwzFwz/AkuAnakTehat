@@ -31,12 +31,15 @@ Tester Agent tidak bisa menjalankan \texttt{schema} dan \texttt{partition} & Ser
 
 Masih ada dua temuan yang belum diperbaiki. State fire-processor terus membesar karena grup yang melewati batas keterlambatan tidak dibuang, sehingga setelah sekitar 2,5 jam pemulihan saat start melewati batas waktunya. Perangkat Tim Lapangan yang baru tersambung juga menerima seluruh antrean peringatan biasa dari yang tertua, sehingga butuh waktu lama untuk mengejar.
 
-\pending{Ringkas hasil uji tiga node dan \en{load test}, lalu lampirkan hasil auditor skenario ujian setelah bahan ujian dibagikan asisten.}
+Pada 22 November 2026, dua uji tambahan dijalankan di cluster yang sama (\bukti{m2-2026-11-22/README.md}). Saat node-c dimatikan, pembacaan tetap dijawab dengan penanda \texttt{partial} dan data kembali utuh setelah node menyala. Saat node-c dibekukan 15 detik, \en{leader} lama tidak memanggil sumber sampai haknya diperbarui.
+
+Uji tiga node, \en{load test} 10.000 VU, dan skenario ujian Tester Agent belum dijalankan. Kunci skenario ujian baru dibagikan setelah tenggat, sehingga hasil auditornya ditunjukkan di video.
 
 \subsection{Batasan keseluruhan}
 
 \begin{itemize}
 \item Redis, Auth Service, dan Notifier masing-masing satu instance di node-a. Kehilangan node-a menghentikan login baru dan peringatan sampai node itu kembali. Spesifikasi hanya mewajibkan skenario mati pada node \en{worker}, dan hal ini dinyatakan sebagai batasan.
-\item Tiga VM tidak muat di satu laptop, sehingga cluster membutuhkan dua laptop. k6 berjalan di laptop pertama bersama node-a, sehingga angka throughput mutlak bisa lebih rendah daripada kapasitas sebenarnya.
+\item Uji akhir berjalan dengan dua node di satu laptop, karena tiga VM tidak muat di satu laptop dan jaringan antar-laptop terlalu lambat. Akibatnya P1.4 sampai P1.6 hanya terbukti sebagian, P2.6 dan P2.7 belum terukur, dan k6 berbagi CPU dengan node-a sehingga angka throughput mutlak lebih rendah daripada kapasitas sebenarnya.
+\item fire-processor terjebak \en{crash loop} sejak 14 November karena state-nya terus membesar, sehingga P4 di demo membutuhkan state yang dibangun ulang.
 \item Sistem belum memakai TLS internal dan autentikasi Kafka.
 \end{itemize}

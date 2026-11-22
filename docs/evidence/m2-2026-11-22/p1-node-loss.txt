@@ -1,0 +1,165 @@
+12:45:53 before hazards 200 0.172s partial=False unavailable=[] items=50
+12:45:53 before checksum BMKG 200 0.156s count=43443 sum=719d9f15e3ff5982 partial=False unavailable=[]
+12:45:53 before checksum PVMBG 200 0.079s count=6749 sum=019d2292148d0179 partial=False unavailable=[]
+12:45:53 before checksum SATELIT 200 0.312s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+12:45:53 before checksum SENSOR_PANTAI 200 0.078s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]
+12:45:59 before hazards 200 0.156s partial=False unavailable=[] items=50
+12:45:59 before checksum BMKG 200 0.078s count=43444 sum=aea6b4bdc52b55b2 partial=False unavailable=[]
+12:45:59 before checksum PVMBG 200 0.031s count=6750 sum=0052a996c7a96a63 partial=False unavailable=[]
+12:45:59 before checksum SATELIT 200 0.157s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+12:45:59 before checksum SENSOR_PANTAI 200 0.062s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]
+12:46:11 down hazards 503 1.531s partial=None unavailable=None items=0
+12:46:11 down checksum BMKG 200 0.532s count=28751 sum=1a5eda0804d38f56 partial=True unavailable=['shard-2']
+12:46:11 down checksum PVMBG 0 10.000s count=None sum=None partial=None unavailable=None
+12:46:11 down checksum SATELIT 200 0.625s count=57499 sum=83818b621bc92006 partial=True unavailable=['shard-2']
+12:46:11 down checksum SENSOR_PANTAI 200 0.031s count=13685 sum=82467092190613e0 partial=True unavailable=['shard-2']
+12:46:28 down hazards 200 1.453s partial=True unavailable=['shard-2'] items=50
+12:46:28 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:46:28 down checksum PVMBG 200 0.000s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:46:28 down checksum SATELIT 200 0.047s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:46:28 down checksum SENSOR_PANTAI 200 0.015s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:46:35 down hazards 200 1.438s partial=True unavailable=['shard-2'] items=50
+12:46:35 down checksum BMKG 200 0.032s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:46:35 down checksum PVMBG 200 0.000s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:46:35 down checksum SATELIT 200 0.047s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:46:35 down checksum SENSOR_PANTAI 200 0.015s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:46:41 down hazards 200 1.422s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:46:41 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:46:41 down checksum PVMBG 200 0.000s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:46:41 down checksum SATELIT 200 0.047s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:46:41 down checksum SENSOR_PANTAI 200 0.015s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:46:48 down hazards 200 1.500s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:46:48 down checksum BMKG 200 0.016s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:46:48 down checksum PVMBG 200 0.015s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:46:48 down checksum SATELIT 200 0.047s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:46:48 down checksum SENSOR_PANTAI 200 0.031s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:46:55 down hazards 200 1.485s partial=True unavailable=['shard-2'] items=50
+12:46:55 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:46:55 down checksum PVMBG 200 0.000s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:46:55 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:46:55 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:01 down hazards 200 1.422s partial=True unavailable=['shard-2'] items=50
+12:47:01 down checksum BMKG 200 0.015s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:01 down checksum PVMBG 200 0.016s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:01 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:01 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:08 down hazards 200 0.531s partial=True unavailable=['shard-2'] items=50
+12:47:08 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:08 down checksum PVMBG 200 0.016s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:08 down checksum SATELIT 200 0.047s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:08 down checksum SENSOR_PANTAI 200 0.015s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:13 down hazards 200 1.454s partial=True unavailable=['shard-2'] items=50
+12:47:13 down checksum BMKG 200 0.016s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:13 down checksum PVMBG 200 0.015s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:13 down checksum SATELIT 200 0.016s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:13 down checksum SENSOR_PANTAI 200 0.031s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:20 down hazards 200 1.438s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:47:20 down checksum BMKG 200 0.016s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:20 down checksum PVMBG 200 0.016s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:20 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:20 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:26 down hazards 200 1.421s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:47:26 down checksum BMKG 200 0.016s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:26 down checksum PVMBG 200 0.031s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:26 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:26 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:33 down hazards 200 1.422s partial=True unavailable=['shard-2'] items=50
+12:47:33 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:33 down checksum PVMBG 200 0.000s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:33 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:33 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:39 down hazards 200 0.562s partial=True unavailable=['shard-2'] items=50
+12:47:39 down checksum BMKG 200 0.047s count=28751 sum=1a5eda0804d38f56 partial=True unavailable=['shard-2']
+12:47:39 down checksum PVMBG 200 0.031s count=4372 sum=f66ee3b698a3ff3c partial=True unavailable=['shard-2']
+12:47:39 down checksum SATELIT 200 0.094s count=57499 sum=83818b621bc92006 partial=True unavailable=['shard-2']
+12:47:39 down checksum SENSOR_PANTAI 200 0.016s count=13685 sum=82467092190613e0 partial=True unavailable=['shard-2']
+12:47:45 down hazards 200 1.437s partial=True unavailable=['shard-2'] items=50
+12:47:45 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:45 down checksum PVMBG 200 0.015s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:45 down checksum SATELIT 200 0.063s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:45 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:52 down hazards 200 0.547s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:47:52 down checksum BMKG 200 0.047s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:52 down checksum PVMBG 200 0.015s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:52 down checksum SATELIT 200 0.047s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:52 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:47:57 down hazards 200 1.437s partial=True unavailable=['shard-2'] items=50
+12:47:57 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:47:57 down checksum PVMBG 200 0.016s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:47:57 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:47:57 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:48:04 down hazards 200 0.937s partial=True unavailable=['shard-2'] items=50
+12:48:04 down checksum BMKG 200 0.016s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:48:04 down checksum PVMBG 200 0.016s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:48:04 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:48:04 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:48:10 down hazards 200 0.937s partial=True unavailable=['shard-2'] items=50
+12:48:10 down checksum BMKG 200 0.031s count=28751 sum=1a5eda0804d38f56 partial=True unavailable=['shard-2']
+12:48:10 down checksum PVMBG 200 0.031s count=4372 sum=f66ee3b698a3ff3c partial=True unavailable=['shard-2']
+12:48:10 down checksum SATELIT 503 1.313s count=None sum=None partial=None unavailable=None
+12:48:10 down checksum SENSOR_PANTAI 503 0.093s count=None sum=None partial=None unavailable=None
+12:48:17 down hazards 200 1.438s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:48:17 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:48:17 down checksum PVMBG 200 0.016s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:48:17 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:48:17 down checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:48:24 down hazards 503 1.500s partial=None unavailable=None items=0
+12:48:24 down checksum BMKG 200 0.516s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:48:24 down checksum PVMBG 200 0.015s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:48:24 down checksum SATELIT 200 0.032s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:48:24 down checksum SENSOR_PANTAI 200 0.031s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:48:31 down hazards 200 1.422s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:48:31 down checksum BMKG 200 0.016s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:48:31 down checksum PVMBG 200 0.000s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:48:31 down checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:48:31 down checksum SENSOR_PANTAI 200 0.031s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:48:38 down hazards 200 0.937s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:48:38 down checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:48:38 down checksum PVMBG 200 0.016s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:48:38 down checksum SATELIT 200 0.047s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:48:38 down checksum SENSOR_PANTAI 200 0.015s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:48:44 down hazards 200 1.438s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:48:44 down checksum BMKG 200 0.047s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:48:44 down checksum PVMBG 200 0.015s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:48:44 down checksum SATELIT 200 0.032s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:48:44 down checksum SENSOR_PANTAI 200 0.015s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+12:51:47 after hazards 200 1.422s partial=True unavailable=['shard-1', 'shard-2'] items=50
+12:51:47 after checksum BMKG 200 0.031s count=14368 sum=86ff841f4a245c20 partial=True unavailable=['shard-1', 'shard-2']
+12:51:47 after checksum PVMBG 200 0.016s count=2222 sum=1c42b97302f927dc partial=True unavailable=['shard-1', 'shard-2']
+12:51:47 after checksum SATELIT 200 0.031s count=28539 sum=4a1f1262504b5cb5 partial=True unavailable=['shard-1', 'shard-2']
+12:51:47 after checksum SENSOR_PANTAI 200 0.016s count=6731 sum=0fc87525f49cbea0 partial=True unavailable=['shard-1', 'shard-2']
+13:00:25 recovered hazards 200 0.078s partial=False unavailable=[] items=50
+13:00:25 recovered checksum BMKG 200 0.188s count=43552 sum=7ae8dd9600cea9e7 partial=False unavailable=[]
+13:00:25 recovered checksum PVMBG 200 0.078s count=6837 sum=af0c53f07116da1b partial=False unavailable=[]
+13:00:25 recovered checksum SATELIT 200 0.500s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+13:00:25 recovered checksum SENSOR_PANTAI 200 0.188s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]
+13:00:31 recovered hazards 200 0.046s partial=False unavailable=[] items=50
+13:00:31 recovered checksum BMKG 200 0.079s count=43553 sum=5f0a0698e3c7ed71 partial=False unavailable=[]
+13:00:31 recovered checksum PVMBG 200 0.046s count=6837 sum=af0c53f07116da1b partial=False unavailable=[]
+13:00:31 recovered checksum SATELIT 200 0.188s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+13:00:31 recovered checksum SENSOR_PANTAI 200 0.078s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]
+13:00:36 recovered hazards 200 0.078s partial=False unavailable=[] items=50
+13:00:36 recovered checksum BMKG 200 0.063s count=43553 sum=5f0a0698e3c7ed71 partial=False unavailable=[]
+13:00:36 recovered checksum PVMBG 200 0.031s count=6838 sum=da43234e89c8d1ee partial=False unavailable=[]
+13:00:36 recovered checksum SATELIT 200 0.141s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+13:00:36 recovered checksum SENSOR_PANTAI 200 0.062s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]
+13:00:41 recovered hazards 200 0.063s partial=False unavailable=[] items=50
+13:00:41 recovered checksum BMKG 200 0.079s count=43554 sum=6f20c450b8e2166f partial=False unavailable=[]
+13:00:41 recovered checksum PVMBG 200 0.016s count=6838 sum=da43234e89c8d1ee partial=False unavailable=[]
+13:00:41 recovered checksum SATELIT 200 0.172s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+13:00:41 recovered checksum SENSOR_PANTAI 200 0.062s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]
+13:00:47 recovered hazards 200 0.047s partial=False unavailable=[] items=50
+13:00:47 recovered checksum BMKG 200 0.063s count=43554 sum=6f20c450b8e2166f partial=False unavailable=[]
+13:00:47 recovered checksum PVMBG 200 0.015s count=6839 sum=ba938071a6024168 partial=False unavailable=[]
+13:00:47 recovered checksum SATELIT 200 0.094s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+13:00:47 recovered checksum SENSOR_PANTAI 200 0.047s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]
+13:00:52 recovered hazards 200 0.063s partial=False unavailable=[] items=50
+13:00:52 recovered checksum BMKG 200 0.078s count=43556 sum=abce3b2755f17014 partial=False unavailable=[]
+13:00:52 recovered checksum PVMBG 200 0.047s count=6840 sum=8043a53b0d219ac9 partial=False unavailable=[]
+13:00:52 recovered checksum SATELIT 200 0.141s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+13:00:52 recovered checksum SENSOR_PANTAI 200 0.047s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]
+13:00:58 recovered hazards 200 0.047s partial=False unavailable=[] items=50
+13:00:58 recovered checksum BMKG 200 0.094s count=43556 sum=abce3b2755f17014 partial=False unavailable=[]
+13:00:58 recovered checksum PVMBG 200 0.016s count=6840 sum=8043a53b0d219ac9 partial=False unavailable=[]
+13:00:58 recovered checksum SATELIT 200 0.109s count=86460 sum=8fa5c2ea69959806 partial=False unavailable=[]
+13:00:58 recovered checksum SENSOR_PANTAI 200 0.047s count=20668 sum=b127d0d00ff1eb6b partial=False unavailable=[]

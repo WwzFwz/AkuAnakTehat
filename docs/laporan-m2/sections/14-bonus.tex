@@ -2,19 +2,18 @@
 \section{Bonus}
 \label{sec:bonus}
 
-Kelompok mengerjakan dua dari tiga bonus, karena nilai akhir dibatasi 110. Bonus komponen AI tidak diambil, karena membutuhkan layanan dan memori tambahan pada laptop yang sudah penuh.
+Kelompok mengajukan satu bonus, yaitu kapasitas yang menyesuaikan diri. Bonus komponen AI tidak diambil karena membutuhkan layanan dan memori tambahan pada laptop yang sudah penuh. Bonus node di host fisik berbeda sempat dicoba, tetapi tidak diajukan karena uji akhir berjalan di satu laptop.
 
-\subsection{Node pada host fisik berbeda}
+\subsection{Percobaan node pada host fisik berbeda}
 
 node-a dan node-c berjalan di laptop pertama, sedangkan node-b berjalan di laptop kedua. Kedua laptop terhubung ke satu jaringan Wi-Fi, dan setiap VM memakai adaptor \en{bridged} dengan alamat tetap di subnet privat, sehingga lalu lintas antar-node melewati jaringan nyata. Opsi \texttt{-Bridge} dan \texttt{-Addresses} pada \texttt{scripts/cluster/create-vms.ps1} membuat VM dengan pengaturan ini.
 
 Jaringan antar-laptop ternyata menentukan. Di Wi-Fi kampus, \en{ping} antar-laptop hanya 10 sampai 30 ms, tetapi aliran data dari node-a ke node-b hanya sekitar 50 KB/s, sedangkan antar-node di laptop yang sama 8 MB dalam 0,46 detik. Aliran selambat itu tidak cukup untuk replikasi Kafka dan PostgreSQL, sehingga uji dua host membutuhkan jaringan lain. \en{Hotspot} HP salah satu anggota juga memblokir koneksi antarperangkat (\bukti{m2-2026-11-14/README.md}).
 
-Bukti yang dikumpulkan meliputi tampilan kedua host saat demo, latensi antar-node dan keterlambatan data pada jaringan nyata, serta pemutusan jaringan sungguhan dengan mematikan Wi-Fi laptop kedua. Mematikan Wi-Fi itu hanya memutus node-b. Shard-1 dan shard-2 masih punya salinan di node-a dan node-c, dan Kafka masih punya dua dari tiga broker, sehingga sistem diharapkan tetap menjawab lengkap dan menerima tulisan, lalu node-b menyusul sendiri setelah Wi-Fi menyala kembali.
+Karena jaringan yang tersedia tidak cukup cepat, node-b dikeluarkan dari cluster dan bonus ini tidak diajukan. Skrip pembuatan VM dengan adaptor \en{bridged} tetap disimpan supaya percobaan bisa diulang di jaringan yang lebih baik.
 
 \coderef{scripts/cluster/create-vms.ps1}
 
-\pending{Isi hasil ukur latensi antar-node, keterlambatan data, dan perilaku sistem saat Wi-Fi dicabut.}
 
 \subsection{Kapasitas yang menyesuaikan diri}
 
@@ -26,4 +25,4 @@ Aggregator sengaja tidak memakai \en{autoscaler}, karena P2 kriteria 6 mengubah 
 
 Pada uji 14 November, CPU Client API melewati 70\% selama uji throughput 30 VU, lalu \en{autoscaler} menambah pod dari tiga ke empat, lalu lima. Setelah beban selesai, pod berkurang satu per menit kembali ke tiga (\bukti{m2-2026-11-14/hpa.txt}).
 
-\pending{Lampirkan grafik Grafana jumlah pod Client API dan pemakaian CPU selama \en{load test} naik dan turun.}
+Bukti bonus ini berupa catatan jumlah pod dan pemakaian CPU dari \texttt{kubectl get hpa} selama beban naik dan turun, yang tersimpan pada berkas bukti di atas.
